@@ -639,6 +639,59 @@ export class JobsRegistryService {
     }
   }
 
+  /**
+   * Re-queues the failed jobs of one run and reopens it, so its steps and
+   * progress update when they finish. Retry counts start over, like a new job.
+   */
+  public async retryFailedJobsOfRun(
+    workspaceId: string,
+    jobHistoryId: string,
+  ): Promise<{ retried: number; message: string }> {
+    const retried = await this.dataSource.transaction(async (manager) => {
+      const owned: unknown[] = await manager.query(
+        `SELECT 1 FROM job_histories h
+           JOIN workflows w ON w.id = h."workflowId"
+          WHERE h.id = $1 AND w."workspaceId" = $2`,
+        [jobHistoryId, workspaceId],
+      );
+      if (owned.length === 0) {
+        throw new NotFoundError('Run not found in workspace');
+      }
+      const result: unknown = await manager.query(
+        `UPDATE jobs j
+            SET status = '${JobStatus.PENDING}', "workerId" = NULL, "retryCount" = 0,
+                "pickJobAt" = NULL, "updatedAt" = now()
+           FROM assets a
+           JOIN targets t ON t.id = a."targetId"
+          WHERE j."assetId" = a.id
+            AND t."workspaceId" = $2
+            AND j."jobHistoryId" = $1
+            AND j.status = '${JobStatus.FAILED}'
+        RETURNING j.id`,
+        [jobHistoryId, workspaceId],
+      );
+      // node-postgres UPDATE ... RETURNING resolves to [rows, count].
+      const rows =
+        Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result;
+      const count = Array.isArray(rows) ? rows.length : 0;
+      if (count > 0) {
+        await manager.query(
+          `UPDATE job_histories SET "isCompleted" = false, "updatedAt" = now() WHERE id = $1`,
+          [jobHistoryId],
+        );
+      }
+      return count;
+    });
+    if (retried > 0) this.notifyJobsAvailable(workspaceId);
+    return {
+      retried,
+      message:
+        retried > 0
+          ? `${retried} failed job(s) re-queued`
+          : 'No failed jobs in this run',
+    };
+  }
+
   public async reRunJob(
     workspaceId: string,
     jobId: string,

@@ -368,6 +368,26 @@ export class JobsRegistryController {
     return this.workflowRunnerService.retryRun(workspaceId, params.id);
   }
 
+  @WorkspaceAccess('job.write')
+  @Doc({
+    summary: 'Retry the failed jobs of a run',
+    description:
+      'Re-queues only the failed jobs of an existing run (same job rows) and reopens the run.',
+    request: {
+      getWorkspaceId: true,
+    },
+  })
+  @Post('/histories/:id/retry-failed')
+  retryFailedJobs(
+    @WorkspaceId() workspaceId: string,
+    @Param() params: IdQueryParamDto,
+  ): Promise<{ retried: number; message: string }> {
+    return this.jobsRegistryService.retryFailedJobsOfRun(
+      workspaceId,
+      params.id,
+    );
+  }
+
   @WorkspaceAccess('job.delete')
   @Doc({
     summary: 'Delete a job',

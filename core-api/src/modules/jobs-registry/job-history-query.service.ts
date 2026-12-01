@@ -470,6 +470,9 @@ export class JobHistoryQueryService {
       .createQueryBuilder('log')
       .innerJoin('log.job', 'job')
       .where('job.jobHistoryId = :historyId', { historyId })
+      // Only jobs still failed: a retried job that succeeded must not keep
+      // the run's error banner.
+      .andWhere('job.status = :failedStatus', { failedStatus: JobStatus.FAILED })
       .orderBy('log.createdAt', 'DESC')
       .select('log.logMessage', 'message')
       .limit(1)
@@ -567,13 +570,28 @@ export class JobHistoryQueryService {
       `COUNT(*) FILTER (WHERE job.status = '${JobStatus.IN_PROGRESS}')`,
       'running',
     )
+    .addSelect(
+      `COUNT(*) FILTER (WHERE job.status = '${JobStatus.FAILED}')`,
+      'failed',
+    )
     .where('job.jobHistoryId = :historyId', { historyId: jobHistory.id })
     .groupBy('job.toolId')
     .addGroupBy('job.category')
-    .getRawMany<{ toolId: string; category: string; running: string }>();
+    .getRawMany<{
+      toolId: string;
+      category: string;
+      running: string;
+      failed: string;
+    }>();
   const runningByStep = new Map<string, number>();
   rawRunning.forEach((row) =>
     runningByStep.set(`${row.toolId}:${row.category}`, Number(row.running ?? 0)),
+  );
+  // Live failed count per step: the persisted step snapshot is not updated
+  // when a failed job is retried and succeeds.
+  const failedByStep = new Map<string, number>();
+  rawRunning.forEach((row) =>
+    failedByStep.set(`${row.toolId}:${row.category}`, Number(row.failed ?? 0)),
   );
 
   // Map tools from workflow content with their computed status.
@@ -648,7 +666,11 @@ export class JobHistoryQueryService {
       status: state?.status ?? this.toRunStepStatus(derived),
       reason: state?.reason,
       jobs: state?.jobs ?? 0,
-      failed: state?.failed,
+      // Live count from the job rows when the step's tool is known (a retried
+      // job that succeeded is no longer failed); else the persisted snapshot.
+      failed: tool
+        ? failedByStep.get(`${tool.id}:${category}`) || undefined
+        : state?.failed,
       running: running || undefined,
       toolId: tool?.id,
       logoUrl: tool?.logoUrl,

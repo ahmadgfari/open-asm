@@ -435,6 +435,74 @@ describe('JobHistoryQueryService', () => {
       expect(result.tools!.map((tool) => tool.name)).toEqual(['nmap', 'httpx']);
     });
 
+    it('counts failed jobs from the job rows, not the persisted snapshot, once the tool is known', async () => {
+      // The step finished with one failed job; that job was retried and succeeded.
+      mockJobHistoryRepository.findOne.mockResolvedValue({
+        ...mockJobHistory,
+        steps: {
+          deps: { status: 'done', jobs: 3, failed: 1 },
+          secrets: { status: 'done', jobs: 3, failed: 1 },
+        },
+        workflow: {
+          name: 'repository_scan',
+          content: {
+            jobs: {
+              deps: { run: 'trivy' },
+              secrets: { run: 'gitleaks' },
+            },
+          },
+        },
+      });
+      mockJobHistoryRepository.createQueryBuilder.mockReturnValue({
+        leftJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getExists: jest.fn().mockResolvedValue(true),
+      });
+      mockJobRepository.getRawMany.mockResolvedValue([
+        {
+          toolId: 'tool-trivy',
+          category: 'vulnerabilities',
+          running: '0',
+          failed: '0',
+        },
+        {
+          toolId: 'tool-gitleaks',
+          category: 'vulnerabilities',
+          running: '0',
+          failed: '2',
+        },
+      ]);
+      mockToolsService.getInstalledTools.mockResolvedValue({
+        data: [
+          {
+            id: 'tool-trivy',
+            name: 'trivy',
+            categories: [
+              { name: ToolCategory.VULNERABILITIES, targetTypes: [] },
+            ],
+          },
+          {
+            id: 'tool-gitleaks',
+            name: 'gitleaks',
+            categories: [
+              { name: ToolCategory.VULNERABILITIES, targetTypes: [] },
+            ],
+          },
+        ],
+      });
+
+      const result = await service.getJobHistoryDetail(
+        mockWorkspaceId,
+        mockHistoryId,
+      );
+
+      expect(result.steps!.map((step) => [step.id, step.failed])).toEqual([
+        ['deps', undefined],
+        ['secrets', 2],
+      ]);
+    });
+
     it('should throw NotFoundException when job history not found', async () => {
       mockJobHistoryRepository.findOne.mockResolvedValue(null);
 

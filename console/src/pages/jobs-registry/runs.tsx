@@ -40,7 +40,8 @@ import {
   useJobsRegistryControllerRetryJobHistory,
 } from '@/services/apis/gen/queries';
 import type { BugReport } from '@/utils/bug-report-url';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { orvalClient } from '@/services/apis/axios-client';
 import { differenceInSeconds } from 'date-fns';
 import { formatDate as formatLocalDate } from '@/lib/date-locale';
 import { toast } from 'sonner';
@@ -372,6 +373,40 @@ export default function Runs() {
   }, [jobHistoryId, paginatedJobsQueryKey, queryClient]);
 
   const activeJobsCount = jobHistoryDetail?.activeJobsCount ?? 0;
+
+  // "Retry failed jobs": re-queues only the failed jobs of this run
+  // (POST /histories/:id/retry-failed), unlike "Re-run all" (a new run).
+  const { data: failedJobsData, refetch: refetchFailedJobs } =
+    useJobsRegistryControllerGetManyJobs(
+      {
+        page: 1,
+        limit: 1,
+        jobHistoryId: jobHistoryId || '',
+        jobStatus: 'failed',
+      },
+      {
+        query: {
+          enabled: !!jobHistoryId,
+          refetchInterval: hasActiveJobs ? 3000 : false,
+        },
+      },
+    );
+  const failedJobsCount = failedJobsData?.total ?? 0;
+  const { mutate: retryFailedMutate, isPending: isRetryingFailed } =
+    useMutation({
+      mutationFn: () =>
+        orvalClient<{ retried: number; message: string }>({
+          url: `/api/jobs-registry/histories/${jobHistoryId}/retry-failed`,
+          method: 'POST',
+        }),
+      onSuccess: (result) => {
+        toast.success(result.message);
+        hasActiveJobsRef.current = true;
+        refresh();
+        refetchFailedJobs();
+      },
+      onError: () => toast.error('Failed to retry the failed jobs'),
+    });
   // Stable identity: a fresh `[]` on every render would re-render the graph and
   // the table once per poll tick for no reason.
   const steps = useMemo(
@@ -549,15 +584,35 @@ export default function Runs() {
               }
             />
           )}
-          {activeJobsCount === 0 && hasPermission('job.write') && steps.length > 0 && (
+          {activeJobsCount === 0 && hasPermission('job.write') && failedJobsCount > 0 && (
             <Button
               variant="outline"
-              disabled={isRetryingRun}
-              onClick={() => retryRunMutate({ id: jobHistoryId || '' })}
+              disabled={isRetryingFailed}
+              onClick={() => retryFailedMutate()}
             >
               <RotateCcw className="mr-1 h-4 w-4" aria-hidden />
-              {t('jobsRegistry.run.retryRun')}
+              Retry failed jobs ({failedJobsCount})
             </Button>
+          )}
+          {activeJobsCount === 0 && hasPermission('job.write') && steps.length > 0 && (
+            // Starts a NEW run of every step on the whole scope: confirm first.
+            <ConfirmDialog
+              title="Re-run all (new run)?"
+              description={`This starts a new run of the whole workflow: every step (${steps.length}) on every asset in scope again${
+                paginatedJobsData?.total
+                  ? ` (about ${paginatedJobsData.total} jobs, like this run)`
+                  : ''
+              }. To retry only what failed, use "Retry failed jobs" instead.`}
+              confirmText="Re-run all"
+              disabled={isRetryingRun}
+              onConfirm={() => retryRunMutate({ id: jobHistoryId || '' })}
+              trigger={
+                <Button variant="outline" disabled={isRetryingRun}>
+                  <RotateCcw className="mr-1 h-4 w-4" aria-hidden />
+                  Re-run all (new run)
+                </Button>
+              }
+            />
           )}
         </div>
       }
