@@ -292,9 +292,13 @@ export class VulnerabilitiesService {
 
     // Add search query if provided
     if (q) {
-      queryBuilder.andWhere('"vulnerabilities"."name" ILIKE :q', {
-        q: `%${q}%`,
-      });
+      // Matches the finding name, its asset (repository or host) and file path.
+      queryBuilder.andWhere(
+        '("vulnerabilities"."name" ILIKE :q OR "assets"."value" ILIKE :q OR "vulnerabilities"."filePath" ILIKE :q)',
+        {
+          q: `%${q}%`,
+        },
+      );
     }
 
     if (overdue) {
