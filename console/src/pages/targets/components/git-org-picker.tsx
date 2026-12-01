@@ -15,6 +15,8 @@ import { Switch } from '@/components/ui/switch';
 import {
   IntegrationType,
   TargetType,
+  targetsControllerGetTargetsInWorkspace,
+  targetsControllerUpdateTarget,
   useIntegrationsControllerGetManyIntegrations,
   useIntegrationsControllerListOrganizations,
   useTargetsControllerCreateMultipleTargets,
@@ -26,6 +28,12 @@ import type { AxiosError } from 'axios';
 import { Loader2Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { Input } from '@/components/ui/input';
+import {
+  RepoSelector,
+  ownerFromTargetValue,
+  targetNameSlug,
+} from './repo-selector';
 
 /**
  * Adds GitHub organizations/users or GitLab groups as GIT_ORG targets. The
@@ -40,6 +48,14 @@ export function GitOrgPicker() {
   const [selected, setSelected] = useState<string[]>([]);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [includeForks, setIncludeForks] = useState(false);
+  // Repository selection (single organization only)
+  const [includeRepos, setIncludeRepos] = useState<string[]>([]);
+  // Optional name: a second target for the same organization
+  // (value "github.com/team99#frontend") with its own repository selection.
+  const [targetName, setTargetName] = useState('');
+  const nameSlug = targetNameSlug(targetName);
+  const targetValueFor = (org: string) =>
+    selected.length === 1 && nameSlug ? `${org}#${nameSlug}` : org;
 
   const { data: integrationsData, isLoading: loadingIntegrations } =
     useIntegrationsControllerGetManyIntegrations({
@@ -63,21 +79,75 @@ export function GitOrgPicker() {
   const { mutate: createTargets, isPending } =
     useTargetsControllerCreateMultipleTargets();
 
-  const toggle = (value: string, checked: boolean) =>
+  const toggle = (value: string, checked: boolean) => {
+    setIncludeRepos([]);
     setSelected((prev) =>
       checked ? [...prev, value] : prev.filter((v) => v !== value),
     );
+  };
 
-  const handleSubmit = () => {
+  // An organization that is already a target gets its
+  // repository selection updated (which re-syncs and scans it) instead of
+  // failing with "Target already exists".
+  const [isUpdating, setIsUpdating] = useState(false);
+  const updateExisting = async (): Promise<boolean> => {
+    if (selected.length !== 1) return false;
+    const value = targetValueFor(selected[0]).toLowerCase();
+    const res = await targetsControllerGetTargetsInWorkspace({
+      value,
+      type: TargetType.GIT_ORG,
+      limit: 20,
+    });
+    const existing = (res.data ?? []).find(
+      (row) => String(row.value).toLowerCase() === value,
+    );
+    if (!existing) return false;
+    await targetsControllerUpdateTarget(existing.id, {
+      settings: { includeArchived, includeForks, includeRepos },
+    });
+    toast.success(
+      includeRepos.length > 0
+        ? `${existing.value} already exists: repository selection updated (${includeRepos.length}), syncing and scanning now.`
+        : `${existing.value} already exists: set to scan all repositories, syncing now.`,
+    );
+    queryClient.refetchQueries({ queryKey: ['targets'] });
+    navigate({
+      to: '/targets/$id/$tab',
+      params: { id: existing.id, tab: 'overview' },
+    });
+    return true;
+  };
+
+  const handleSubmit = async () => {
     if (!activeIntegrationId || selected.length === 0) return;
+    if (selected.length === 1) {
+      setIsUpdating(true);
+      try {
+        if (await updateExisting()) return;
+      } catch (error) {
+        const err = error as AxiosError<{ message?: string }>;
+        toast.error(
+          err.response?.data?.message ?? 'Failed to update the existing target',
+        );
+        return;
+      } finally {
+        setIsUpdating(false);
+      }
+    }
     createTargets(
       {
         data: {
-          targets: selected.map((value) => ({
-            value,
+          targets: selected.map((org) => ({
+            value: targetValueFor(org),
             type: TargetType.GIT_ORG,
             integrationId: activeIntegrationId,
-            settings: { includeArchived, includeForks },
+            settings: {
+              includeArchived,
+              includeForks,
+              ...(selected.length === 1 && includeRepos.length > 0
+                ? { includeRepos }
+                : {}),
+            },
           })),
         },
       },
@@ -128,6 +198,7 @@ export function GitOrgPicker() {
           onValueChange={(value) => {
             setIntegrationId(value);
             setSelected([]);
+            setIncludeRepos([]);
           }}
         >
           <SelectTrigger id="git-integration" className="w-full">
@@ -203,6 +274,42 @@ export function GitOrgPicker() {
         )}
       </div>
 
+      {activeIntegrationId && selected.length === 1 && (
+        <div className="space-y-2">
+          <Label htmlFor="git-target-name">Target name (optional)</Label>
+          <Input
+            id="git-target-name"
+            placeholder="e.g. frontend, payments, mobile"
+            value={targetName}
+            onChange={(e) => setTargetName(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            {nameSlug
+              ? `Creates or updates ${selected[0]}#${nameSlug}: a separate target with its own repository selection.`
+              : `Leave empty to use ${selected[0]} (updates it if it already exists). Give a name to keep several repository sets for the same organization.`}
+          </p>
+        </div>
+      )}
+      {activeIntegrationId && selected.length === 1 && (
+        <div className="space-y-2">
+          <Label>Repositories</Label>
+          <RepoSelector
+            key={selected[0]}
+            integrationId={activeIntegrationId}
+            owner={ownerFromTargetValue(selected[0])}
+            value={includeRepos}
+            onChange={setIncludeRepos}
+            includeArchived={includeArchived}
+            includeForks={includeForks}
+          />
+        </div>
+      )}
+      {selected.length > 1 && (
+        <p className="text-xs text-muted-foreground">
+          Select a single organization to choose specific repositories.
+        </p>
+      )}
+
       <div className="space-y-3 rounded-md border p-3">
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor="include-archived" className="font-normal">
@@ -239,11 +346,13 @@ export function GitOrgPicker() {
         </Button>
         <Button
           type="button"
-          disabled={isPending || selected.length === 0}
+          disabled={isPending || isUpdating || selected.length === 0}
           onClick={handleSubmit}
           className="bg-purple-500 text-white hover:bg-purple-600"
         >
-          {isPending && <Loader2Icon className="animate-spin" />}
+          {(isPending || isUpdating) && (
+            <Loader2Icon className="animate-spin" />
+          )}
           {selected.length > 0
             ? t('targets.picker.add', { count: selected.length })
             : t('targets.picker.addNone')}

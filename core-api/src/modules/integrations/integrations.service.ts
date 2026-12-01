@@ -529,6 +529,7 @@ export class IntegrationsService {
     try {
       return await connector.listRepositories(decryptedConfig, {
         search: query.search,
+        owner: query.owner || undefined,
         page: query.page,
         limit: query.limit,
       });

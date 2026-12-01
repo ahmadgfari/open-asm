@@ -4,6 +4,7 @@ import { ScanStatus, TargetScopeType } from '@/modules/targets/enums/target.enum
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -11,6 +12,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Target, TargetType } from '../entities/target.entity';
@@ -36,6 +38,31 @@ export class GitOrgTargetSettingsDto {
   @IsOptional()
   @IsBoolean()
   includeForks?: boolean;
+
+  @ApiProperty({
+    required: false,
+    type: [String],
+    description:
+      'Only scan repositories matching these names/globs (empty = all)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @IsString({ each: true })
+  @MaxLength(255, { each: true })
+  includeRepos?: string[];
+
+  @ApiProperty({
+    required: false,
+    type: [String],
+    description: 'Never scan repositories matching these names/globs',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2000)
+  @IsString({ each: true })
+  @MaxLength(255, { each: true })
+  excludeRepos?: string[];
 }
 
 export class CreateTargetDto {

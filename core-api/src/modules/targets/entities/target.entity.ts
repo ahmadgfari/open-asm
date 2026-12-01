@@ -53,6 +53,13 @@ export interface GitOrgTargetSettings {
   includeArchived?: boolean;
   /** Scan forks (default false). */
   includeForks?: boolean;
+  /**
+   * Only scan repositories whose name or full name matches one of these globs
+   * (`*`, `?`, case-insensitive). Empty or absent: every repository.
+   */
+  includeRepos?: string[];
+  /** Never scan repositories matching one of these globs. */
+  excludeRepos?: string[];
 }
 
 @Entity('targets')

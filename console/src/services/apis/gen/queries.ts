@@ -226,6 +226,10 @@ export type GitOrgTargetSettingsDto = {
   includeArchived?: boolean;
   /** Scan forks */
   includeForks?: boolean;
+  /** Only scan matching repositories (empty = all) */
+  includeRepos?: string[];
+  /** Never scan matching repositories */
+  excludeRepos?: string[];
 };
 
 export type CreateTargetDto = {

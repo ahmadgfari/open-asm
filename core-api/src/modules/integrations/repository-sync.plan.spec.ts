@@ -144,3 +144,67 @@ describe('repository sync plan', () => {
     ]);
   });
 });
+
+describe('repository name filters and named targets', () => {
+  const repo = (
+    fullName: string,
+    extra: Partial<{ archived: boolean; fork: boolean }> = {},
+  ) => ({
+    fullName,
+    archived: false,
+    fork: false,
+    ...extra,
+  });
+
+  it('scans every repository without includeRepos/excludeRepos', () => {
+    expect(isRepositoryEnabled(repo('team99/api'), {})).toBe(true);
+    expect(isRepositoryEnabled(repo('team99/api'), { includeRepos: [] })).toBe(
+      true,
+    );
+  });
+
+  it('only scans repositories matching includeRepos (name, full name, globs)', () => {
+    const settings = { includeRepos: ['api', 'web-*', 'team99/mobile'] };
+    expect(isRepositoryEnabled(repo('team99/api'), settings)).toBe(true);
+    expect(isRepositoryEnabled(repo('team99/web-app'), settings)).toBe(true);
+    expect(isRepositoryEnabled(repo('team99/Mobile'), settings)).toBe(true);
+    expect(isRepositoryEnabled(repo('team99/other'), settings)).toBe(false);
+  });
+
+  it('treats glob metacharacters other than * and ? literally', () => {
+    expect(
+      isRepositoryEnabled(repo('team99/a.b'), { includeRepos: ['a.b'] }),
+    ).toBe(true);
+    expect(
+      isRepositoryEnabled(repo('team99/axb'), { includeRepos: ['a.b'] }),
+    ).toBe(false);
+  });
+
+  it('never scans repositories matching excludeRepos', () => {
+    expect(
+      isRepositoryEnabled(repo('team99/llm-lab'), { excludeRepos: ['llm-*'] }),
+    ).toBe(false);
+    expect(
+      isRepositoryEnabled(repo('team99/api'), {
+        includeRepos: ['api'],
+        excludeRepos: ['api'],
+      }),
+    ).toBe(false);
+  });
+
+  it('keeps the archived/fork rules on top of includeRepos', () => {
+    expect(
+      isRepositoryEnabled(repo('team99/f', { fork: true }), {
+        includeRepos: ['f'],
+      }),
+    ).toBe(false);
+  });
+
+  it('ignores the #name suffix of a named target when resolving the owner', () => {
+    expect(gitOrgOwner('github.com/team99#frontend')).toBe('team99');
+    expect(gitOrgOwner('gitlab.example.com/acme/platform#mobile')).toBe(
+      'acme/platform',
+    );
+    expect(gitOrgOwner('github.com/team99')).toBe('team99');
+  });
+});

@@ -63,10 +63,39 @@ export function sourceCodeHost(
 /**
  * Owner a GIT_ORG target syncs: everything after the host —
  * `github.com/acme` → `acme`, `gitlab.com/acme/platform` → `acme/platform`.
+ * An optional `#name` suffix (`github.com/acme#frontend`, several targets for
+ * one organization) is not part of the owner.
  */
 export function gitOrgOwner(targetValue: string): string {
-  const slash = targetValue.indexOf('/');
-  return slash === -1 ? '' : targetValue.slice(slash + 1);
+  const base = targetValue.split('#')[0];
+  const slash = base.indexOf('/');
+  return slash === -1 ? '' : base.slice(slash + 1);
+}
+
+/**
+ * Whether a repository matches one of the globs (`*`, `?`, case-insensitive)
+ * by name (`api`) or full name (`acme/api`).
+ */
+export function repoGlobMatch(
+  patterns: unknown,
+  repo: Pick<SourceRepository, 'fullName'>,
+): boolean {
+  if (!Array.isArray(patterns)) return false;
+  const full = String(repo.fullName ?? '').toLowerCase();
+  const short = full.includes('/')
+    ? full.slice(full.lastIndexOf('/') + 1)
+    : full;
+  return patterns.some((pattern) => {
+    if (typeof pattern !== 'string' || !pattern.trim()) return false;
+    const source = pattern
+      .trim()
+      .toLowerCase()
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*')
+      .replace(/\?/g, '.');
+    const re = new RegExp(`^${source}$`);
+    return re.test(short) || re.test(full);
+  });
 }
 
 /**
@@ -74,11 +103,16 @@ export function gitOrgOwner(targetValue: string): string {
  * repositories and forks are recorded but disabled unless opted in.
  */
 export function isRepositoryEnabled(
-  repo: Pick<SourceRepository, 'archived' | 'fork'>,
+  repo: Pick<SourceRepository, 'archived' | 'fork' | 'fullName'>,
   settings: GitOrgTargetSettings | null | undefined,
 ): boolean {
   if (repo.archived && !settings?.includeArchived) return false;
   if (repo.fork && !settings?.includeForks) return false;
+  const include = (settings?.includeRepos ?? []).filter(
+    (pattern) => typeof pattern === 'string' && pattern.trim(),
+  );
+  if (include.length > 0 && !repoGlobMatch(include, repo)) return false;
+  if (repoGlobMatch(settings?.excludeRepos, repo)) return false;
   return true;
 }
 

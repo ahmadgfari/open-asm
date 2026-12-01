@@ -21,6 +21,16 @@ export class ListRepositoriesQueryDto {
   @MaxLength(255)
   search?: string;
 
+  @ApiProperty({
+    required: false,
+    description:
+      'Restrict to one owner: organization/user login (GitHub) or group path (GitLab)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  owner?: string;
+
   @ApiProperty({ required: false, example: 1 })
   @IsOptional()
   @IsNumber()

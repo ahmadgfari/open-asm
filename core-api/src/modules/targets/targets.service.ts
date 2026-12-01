@@ -63,11 +63,13 @@ export const ASSET_INSERT_CHUNK = 1000;
 const MIN_CIDR_PREFIX = 24;
 
 /**
- * GIT_ORG value: `<host>[:port]/<owner>[/<subgroup>…]`, lower-case — e.g.
- * `github.com/acme`, `gitlab.example.com/platform/backend`.
+ * GIT_ORG value: `<host>[:port]/<owner>[/<subgroup>…][#<name>]`, lower-case —
+ * e.g. `github.com/acme`, `gitlab.example.com/platform/backend`. The optional
+ * `#name` keeps several targets (each with its own repository selection) for
+ * one organization: `github.com/acme#frontend`.
  */
 const GIT_ORG_VALUE_REGEX =
-  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?(\/[a-z0-9_.-]+)+$/;
+  /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?(\/[a-z0-9_.-]+)+(#[a-z0-9_.-]{1,64})?$/;
 
 /** Provider of a GIT_ORG target, recorded as its source. */
 const GIT_ORG_SOURCES: Record<string, TargetSource> = {
@@ -630,6 +632,12 @@ export class TargetsService implements OnModuleInit {
                     settings: {
                       includeArchived: t.settings?.includeArchived ?? false,
                       includeForks: t.settings?.includeForks ?? false,
+                      ...(Array.isArray(t.settings?.includeRepos)
+                        ? { includeRepos: t.settings.includeRepos }
+                        : {}),
+                      ...(Array.isArray(t.settings?.excludeRepos)
+                        ? { excludeRepos: t.settings.excludeRepos }
+                        : {}),
                     },
                   }
                 : {}),

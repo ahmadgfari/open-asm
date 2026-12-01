@@ -28,6 +28,7 @@ import { Clock, GitFork, RefreshCw, Settings, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
+import { RepoSelector, ownerFromTargetValue } from './components/repo-selector';
 
 const SettingTarget = ({
   target,
@@ -49,7 +50,21 @@ const SettingTarget = ({
   const gitOrgSettings = (target.settings ?? {}) as {
     includeArchived?: boolean;
     includeForks?: boolean;
+    includeRepos?: string[];
   };
+  // Staged repository selection, saved explicitly
+  // because saving starts a sync (and the sync starts a scan).
+  const savedRepos = gitOrgSettings.includeRepos ?? [];
+  const [repoDraft, setRepoDraft] = useState<string[]>(savedRepos);
+  const repoDraftChanged =
+    [...repoDraft]
+      .map((r) => r.toLowerCase())
+      .sort()
+      .join('\n') !==
+    [...savedRepos]
+      .map((r) => r.toLowerCase())
+      .sort()
+      .join('\n');
 
   // Mutation hook to permanently delete a target
   const { mutate: deleteTarget } = useTargetsControllerDeleteTarget({
@@ -187,6 +202,54 @@ const SettingTarget = ({
                       }
                     />
                   </div>
+                  {target.integrationId && (
+                    <div className="space-y-2 pl-12">
+                      <RepoSelector
+                        integrationId={target.integrationId}
+                        owner={ownerFromTargetValue(target.value)}
+                        value={repoDraft}
+                        onChange={setRepoDraft}
+                        includeArchived={
+                          gitOrgSettings.includeArchived === true
+                        }
+                        includeForks={gitOrgSettings.includeForks === true}
+                      />
+                      {repoDraftChanged && (
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRepoDraft(savedRepos)}
+                          >
+                            Reset
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="bg-purple-500 text-white hover:bg-purple-600"
+                            onClick={() =>
+                              updateTargetScanSchedule({
+                                id: target.id,
+                                data: {
+                                  settings: {
+                                    ...gitOrgSettings,
+                                    includeRepos: repoDraft,
+                                  },
+                                },
+                              })
+                            }
+                          >
+                            Save &amp; sync
+                          </Button>
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        Saving re-syncs the organization and scans the selected
+                        repositories.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 

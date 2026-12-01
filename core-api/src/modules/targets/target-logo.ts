@@ -19,7 +19,8 @@ export function resolveTargetLogo(
   if (target.type === TargetType.GIT_ORG) {
     // `source` is the raw column value (the list query reads it raw).
     if (target.source !== String(TargetSource.GITHUB)) return null;
-    const [host, owner] = target.value.split('/');
+    // `#name` suffix (named targets of one organization) is not the owner.
+    const [host, owner] = target.value.split('#')[0].split('/');
     return host && owner
       ? `https://${host}/${encodeURIComponent(owner)}.png`
       : null;
