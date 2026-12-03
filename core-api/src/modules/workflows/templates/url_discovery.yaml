@@ -14,3 +14,16 @@ jobs:
       # Every subdomain is its own asset and gets its own job; --subs on the
       # root would fetch the same URLs again.
       subs: false
+
+  # Runs next to gau: Arjun guesses hidden query parameters on every live web
+  # service. Rate-limited, it sends a few hundred requests per service.
+  param_discovery:
+    name: Parameter Discovery
+    run: arjun
+    input: [web]
+    config:
+      wordlist: medium
+      method: GET
+      threads: 2
+      rateLimit: 20
+      timeout: 15

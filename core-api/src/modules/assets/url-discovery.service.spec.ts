@@ -227,7 +227,7 @@ describe('UrlDiscoveryService', () => {
     );
   });
 
-  it('shipped url_discovery template runs gau on demand with an inline config', () => {
+  it('shipped url_discovery template runs gau and arjun on demand with inline configs', () => {
     const file = path.join(
       __dirname,
       '../workflows/templates/url_discovery.yaml',
@@ -240,9 +240,13 @@ describe('UrlDiscoveryService', () => {
     // No trigger: the workflow only runs from the URLs tab.
     expect(template.on).toBeUndefined();
     const jobs = Object.values(template.jobs);
-    expect(jobs.map((job) => job.run)).toEqual(['gau']);
-    // gau has a configSchema: without a profile, an empty config fails the job.
-    expect(Object.keys(jobs[0].config ?? {}).length).toBeGreaterThan(0);
+    expect(jobs.map((job) => job.run)).toEqual(['gau', 'arjun']);
+    // Both have a configSchema: without a profile, an empty config fails the job.
+    for (const job of jobs) {
+      expect(Object.keys(job.config ?? {}).length).toBeGreaterThan(0);
+    }
     expect(jobs[0].config?.subs).toBe(false);
+    // Arjun brute-forces parameter names: keep it rate-limited.
+    expect(jobs[1].config?.rateLimit).toBeLessThanOrEqual(50);
   });
 });

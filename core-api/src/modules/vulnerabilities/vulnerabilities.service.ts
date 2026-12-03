@@ -11,7 +11,6 @@ import {
   JobRunType,
   Severity,
   TargetType,
-  ToolCategory,
   VulnerabilityAnalyzeStatus,
   VulnerabilityDetectionStatus,
   VulnerabilityEventType,
@@ -31,7 +30,6 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { Target } from '../targets/entities/target.entity';
 import { ToolsService } from '../tools/tools.service';
 import { WorkflowsService } from '../workflows/workflows.service';
-import { normalizeInput, orderedJobEntries } from '../workflows/workflow-graph';
 import { VulnerabilityAnalyzerRegistry } from './vulnerability-analyzer';
 import type {
   GetVulnerabilitiesStatisticsQueryDto,
@@ -173,25 +171,17 @@ export class VulnerabilitiesService {
       : null;
 
     if (hostWorkflow) {
-      const tools = await this.toolsService.getToolByNames({
-        names: ['nuclei'],
-      });
-      // Dependency order, not stored order: `content.jobs` is a map and jsonb
-      // does not preserve its key order, so "the first job" is only meaningful
-      // when it is derived from the graph.
-      const job = orderedJobEntries(hostWorkflow.content.jobs)[0]?.[1];
-      await this.jobRegistryService.createNewJob({
-        tool: tools[0],
+      // Every step of the workflow runs (nuclei, ZAP, …), each with its own
+      // `input`/`config`, instead of only a hard-coded nuclei job.
+      await this.workflowRunnerService.startRun({
         workflow: hostWorkflow,
-        targetIds: hostTargetIds,
-        priority: tools[0].priority,
         workspaceId,
-        config: job?.config,
-        configProfileId: job?.configProfileId,
-        category: job?.category as ToolCategory | undefined,
-        // What nuclei takes, as a workflow run would: the template's
-        // `input: [web, host]` scans every live web service, not just the host.
-        input: normalizeInput(job?.input),
+        jobName:
+          hostTargetIds.length === 1
+            ? `${hostWorkflow.name} - ${targets.find((t) => t.id === hostTargetIds[0])?.value}`
+            : `${hostWorkflow.name} - ${hostTargetIds.length} targets`,
+        jobRunType: JobRunType.MANUAL,
+        targetIds: hostTargetIds,
       });
     }
 

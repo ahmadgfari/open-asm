@@ -53,106 +53,45 @@ describe('VulnerabilitiesService', () => {
     );
   });
 
-  it('scan forwards inline config from the workflow first job to createNewJob', async () => {
-    const config = { severity: ['critical', 'high'] };
-    mockToolsService.getToolByNames.mockResolvedValue([
-      { name: 'nuclei', priority: 4 },
-    ]);
-    mockWorkflowRepository.findOne.mockResolvedValue({
+  it('scan starts the whole vulnerability_scan_basic workflow for a host target', async () => {
+    const hostWorkflow = {
       id: 'workflow-1',
+      name: 'Vulnerability scan basic',
       content: {
-        jobs: { vuls_scan: { name: 'Vuls Scan', run: 'nuclei', config } },
+        jobs: {
+          vuls_scan: { run: 'nuclei', input: ['web', 'host'] },
+          web_app_scan: { run: 'zap', input: ['web'] },
+        },
       },
-    });
+    };
+    mockWorkflowRepository.findOne.mockResolvedValue(hostWorkflow);
 
     await service.scan(['target-1'], 'ws-1');
 
-    expect(mockJobRegistryService.createNewJob).toHaveBeenCalledTimes(1);
-    expect(mockJobRegistryService.createNewJob).toHaveBeenCalledWith(
+    // Every step runs with its own input/config; no hard-coded nuclei job.
+    expect(mockJobRegistryService.createNewJob).not.toHaveBeenCalled();
+    expect(mockToolsService.getToolByNames).not.toHaveBeenCalled();
+    expect(mockWorkflowRunnerService.startRun).toHaveBeenCalledTimes(1);
+    expect(mockWorkflowRunnerService.startRun).toHaveBeenCalledWith(
       expect.objectContaining({
-        config,
-        targetIds: ['target-1'],
+        workflow: hostWorkflow,
         workspaceId: 'ws-1',
+        jobName: 'Vulnerability scan basic - example.com',
+        targetIds: ['target-1'],
       }),
     );
   });
 
-  it('scan forwards undefined config when the workflow first job has none', async () => {
-    mockToolsService.getToolByNames.mockResolvedValue([
-      { name: 'nuclei', priority: 4 },
-    ]);
-    mockWorkflowRepository.findOne.mockResolvedValue({
-      id: 'workflow-1',
-      content: {
-        jobs: { vuls_scan: { name: 'Vuls Scan', run: 'nuclei' } },
-      },
-    });
-
-    await service.scan(['target-1'], 'ws-1');
-
-    expect(mockJobRegistryService.createNewJob).toHaveBeenCalledWith(
-      expect.objectContaining({
-        config: undefined,
-        configProfileId: undefined,
-      }),
-    );
-  });
-
-  it('scan forwards the first job category', async () => {
-    mockToolsService.getToolByNames.mockResolvedValue([{ name: 'nuclei', priority: 4 }]);
-    mockWorkflowRepository.findOne.mockResolvedValue({
-      id: 'workflow-1',
-      content: {
-        jobs: { vuls_scan: { run: 'nuclei', category: 'vulnerabilities' } },
-      },
-    });
-
-    await service.scan(['target-1'], 'ws-1');
-
-    expect(mockJobRegistryService.createNewJob).toHaveBeenCalledWith(
-      expect.objectContaining({ category: 'vulnerabilities' }),
-    );
-  });
-
-  it('scan forwards the first job input, as a workflow run would', async () => {
-    mockToolsService.getToolByNames.mockResolvedValue([{ name: 'nuclei', priority: 4 }]);
-    mockWorkflowRepository.findOne.mockResolvedValue({
-      id: 'workflow-1',
-      content: { jobs: { vuls_scan: { run: 'nuclei', input: ['web', 'host'] } } },
-    });
-
-    await service.scan(['target-1'], 'ws-1');
-
-    expect(mockJobRegistryService.createNewJob).toHaveBeenCalledWith(
-      expect.objectContaining({ input: ['web', 'host'] }),
-    );
-  });
-
-  it('scan leaves the input to the tool when the step sets none', async () => {
-    mockToolsService.getToolByNames.mockResolvedValue([{ name: 'nuclei', priority: 4 }]);
-    mockWorkflowRepository.findOne.mockResolvedValue({
-      id: 'workflow-1',
-      content: { jobs: { vuls_scan: { run: 'nuclei' } } },
-    });
-
-    await service.scan(['target-1'], 'ws-1');
-
-    // An empty list means "the tool's own inputs" (resolveStepInputs).
-    expect(mockJobRegistryService.createNewJob).toHaveBeenCalledWith(
-      expect.objectContaining({ input: [] }),
-    );
-  });
-
-  it('scan sends host targets to nuclei and Git orgs to the repository_scan workflow', async () => {
+  it('scan runs the host workflow for host targets and repository_scan for Git orgs', async () => {
     mockTargetRepository.find.mockResolvedValue([
       { id: 'domain-1', type: TargetType.DOMAIN, value: 'example.com' },
       { id: 'cidr-1', type: TargetType.CIDR, value: '10.0.0.0/24' },
       { id: 'ip-1', type: TargetType.IP, value: '10.0.0.1' },
       { id: 'org-1', type: TargetType.GIT_ORG, value: 'github.com/acme' },
     ]);
-    mockToolsService.getToolByNames.mockResolvedValue([{ name: 'nuclei', priority: 4 }]);
     const hostWorkflow = {
       id: 'workflow-host',
+      name: 'vulnerability_scan_basic',
       content: { jobs: { vuls_scan: { run: 'nuclei' } } },
     };
     const repositoryWorkflow = {
@@ -169,14 +108,15 @@ describe('VulnerabilitiesService', () => {
 
     await service.scan(['domain-1', 'cidr-1', 'ip-1', 'org-1'], 'ws-1');
 
-    expect(mockJobRegistryService.createNewJob).toHaveBeenCalledTimes(1);
-    expect(mockJobRegistryService.createNewJob).toHaveBeenCalledWith(
+    expect(mockJobRegistryService.createNewJob).not.toHaveBeenCalled();
+    expect(mockWorkflowRunnerService.startRun).toHaveBeenCalledTimes(2);
+    expect(mockWorkflowRunnerService.startRun).toHaveBeenCalledWith(
       expect.objectContaining({
         workflow: hostWorkflow,
+        jobName: 'vulnerability_scan_basic - 3 targets',
         targetIds: ['domain-1', 'cidr-1', 'ip-1'],
       }),
     );
-    expect(mockWorkflowRunnerService.startRun).toHaveBeenCalledTimes(1);
     expect(mockWorkflowRunnerService.startRun).toHaveBeenCalledWith(
       expect.objectContaining({
         workflow: repositoryWorkflow,
@@ -187,7 +127,7 @@ describe('VulnerabilitiesService', () => {
     );
   });
 
-  it('scan of only Git orgs never starts nuclei', async () => {
+  it('scan of only Git orgs never starts the host workflow', async () => {
     mockTargetRepository.find.mockResolvedValue([
       { id: 'org-1', type: TargetType.GIT_ORG, value: 'github.com/acme' },
     ]);
@@ -203,8 +143,11 @@ describe('VulnerabilitiesService', () => {
     expect(mockWorkflowRepository.findOne).toHaveBeenCalledWith({
       where: { workspace: { id: 'ws-1' }, filePath: 'repository_scan.yaml' },
     });
-    expect(mockToolsService.getToolByNames).not.toHaveBeenCalled();
     expect(mockJobRegistryService.createNewJob).not.toHaveBeenCalled();
+    expect(mockWorkflowRunnerService.startRun).toHaveBeenCalledTimes(1);
+    expect(mockWorkflowRunnerService.startRun).toHaveBeenCalledWith(
+      expect.objectContaining({ targetIds: ['org-1'] }),
+    );
   });
 
   it('scan dispatches nothing when a required workflow is missing', async () => {
