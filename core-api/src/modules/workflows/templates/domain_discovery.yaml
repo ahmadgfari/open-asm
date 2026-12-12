@@ -51,3 +51,25 @@ jobs:
       maxSpiderDepth: 3
       maxSpiderDuration: 5
       threadPerHost: 2
+
+  # URL discovery, same steps as url_discovery.yaml: historical URLs (gau)
+  # and hidden query parameters (Arjun, rate-limited) on live services.
+  historical_urls:
+    name: Historical URLs
+    run: gau
+    needs: [http_probe]
+    config:
+      providers: [wayback, commoncrawl, otx, urlscan]
+      subs: false
+
+  param_discovery:
+    name: Parameter Discovery
+    run: arjun
+    needs: [http_probe]
+    input: [web]
+    config:
+      wordlist: medium
+      method: GET
+      threads: 2
+      rateLimit: 20
+      timeout: 15

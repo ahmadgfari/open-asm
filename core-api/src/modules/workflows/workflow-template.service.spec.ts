@@ -104,6 +104,8 @@ describe('WorkflowTemplateService', () => {
       'scan_subdomain',
       'port_scan',
       'http_probe',
+      'historical_urls',
+      'param_discovery',
       'take_screenshot',
       'vuls_scan',
       'web_app_scan',
