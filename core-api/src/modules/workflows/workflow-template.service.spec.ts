@@ -105,6 +105,8 @@ describe('WorkflowTemplateService', () => {
       'port_scan',
       'http_probe',
       'take_screenshot',
+      'vuls_scan',
+      'web_app_scan',
     ]);
   });
 

@@ -25,3 +25,29 @@ jobs:
     name: Take Screenshot
     run: screenshot
     needs: [http_probe]
+
+  # Vulnerability checks run right after discovery, on every web service httpx
+  # confirmed live (else the host). Same settings as vulnerability_scan_basic.
+  vuls_scan:
+    name: Vuls Scan
+    run: nuclei
+    needs: [http_probe]
+    input: [web, host]
+    config:
+      severity: [info, low, medium, high, critical]
+      interactsh: true
+      concurrency: 10
+      rateLimit: 50
+      followRedirects: false
+
+  # OWASP ZAP baseline: spider + passive rules only, no attack payloads.
+  web_app_scan:
+    name: Web App Scan (ZAP baseline)
+    run: zap
+    needs: [http_probe]
+    input: [web]
+    config:
+      scanMode: baseline
+      maxSpiderDepth: 3
+      maxSpiderDuration: 5
+      threadPerHost: 2
