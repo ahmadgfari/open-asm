@@ -91,7 +91,9 @@ export const builtInTools: Tool[] = [
     logoUrl: '/static/images/naabu.png',
     // naabu resolves only through hard-coded public resolvers; -sr falls back
     // to the system resolver when they are unreachable (blocked egress DNS).
-    command: 'naabu -host {{value}} -silent -sr',
+    // -ec: a host behind a CDN/WAF (Cloudflare…) is only checked on 80/443;
+    // its other open ports belong to the CDN edge, not to the origin.
+    command: 'naabu -host {{value}} -silent -sr -ec',
     parser: (result: string) => {
       const parsed = result
         .trim()
