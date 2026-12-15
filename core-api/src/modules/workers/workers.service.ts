@@ -977,6 +977,10 @@ export class WorkersService {
    * - A job that has spent its retries is left alone. It used to be matched by
    *   the WHERE and rewritten to the same value on every sweep, which only
    *   produced dead tuples.
+   * - A job on a web service whose latest HTTP probe answered 403, 429 or 5xx
+   *   is not retried: the service blocks or rate-limits us, or is broken, and
+   *   a retry fails the same way while holding a scan slot. It stays FAILED;
+   *   "Retry failed jobs" can still re-queue it by hand.
    */
   private async resetStuckAndFailedJobs() {
     await this.repo.manager.query(`
@@ -993,6 +997,13 @@ export class WorkersService {
           j.status = '${JobStatus.FAILED}'
           AND j."retryCount" < ${JOB_MAX_RETRIES}
           AND j."assetId" IS NOT NULL
+          AND NOT COALESCE((
+            SELECT hr.status_code IN (403, 429) OR hr.status_code >= 500
+            FROM http_responses hr
+            WHERE hr."assetServiceId" = j."assetServiceId"
+            ORDER BY hr."createdAt" DESC
+            LIMIT 1
+          ), false)
         )
     `);
   }

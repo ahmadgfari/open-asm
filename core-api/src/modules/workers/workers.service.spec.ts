@@ -231,6 +231,23 @@ describe('WorkersService', () => {
       expect(mockWorkerInstanceRepository.delete).not.toHaveBeenCalled();
     });
 
+    it('does not retry failed jobs on a service that answered 403, 429 or 5xx', async () => {
+      (mockWorkerInstanceRepository.find as jest.Mock).mockResolvedValue([]);
+      const query = jest.fn().mockResolvedValue(undefined);
+      (mockWorkerInstanceRepository.manager as any) = { query };
+
+      await service.autoCleanupWorkersAndJobs();
+
+      const sql = (query.mock.calls as string[][])
+        .map(([q]) => q)
+        .find((q) => q.includes('"retryCount" <'));
+      expect(sql).toBeDefined();
+      // The retry branch checks the latest HTTP probe of the job's service.
+      expect(sql).toMatch(/FROM http_responses hr/);
+      expect(sql).toMatch(/hr\.status_code IN \(403, 429\) OR hr\.status_code >= 500/);
+      expect(sql).toMatch(/ORDER BY hr\."createdAt" DESC\s+LIMIT 1/);
+    });
+
     it('should handle mixed workers: some active, some stale', async () => {
       const activeStreamWorker = {
         id: 'worker-1',
