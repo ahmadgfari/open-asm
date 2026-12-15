@@ -68,6 +68,17 @@ function withoutTemplateKeys(
   return rest;
 }
 
+/** Job categories that skip web services answering 403 or 5xx. */
+const SKIP_BLOCKED_SERVICE_CATEGORIES: ReadonlySet<string> = new Set([
+  ToolCategory.VULNERABILITIES,
+  ToolCategory.URL_DISCOVERY,
+]);
+
+/** 403 (blocked) or any 5xx (broken upstream / CDN error). */
+export function isBlockedHttpStatus(status: number | null | undefined): boolean {
+  return status === 403 || (typeof status === 'number' && status >= 500);
+}
+
 @Injectable()
 export class JobsRegistryService {
   /** Loads the assets, services and URLs a step's jobs are planned over. */
@@ -332,7 +343,18 @@ export class JobsRegistryService {
       (t) => t.name === tool.name,
     )?.command;
 
-    for (const planned of planStepInputs(inputs, loaded.scope)) {
+    const plannedInputs = planStepInputs(inputs, loaded.scope);
+    // Vulnerability and URL discovery scans skip a web service whose latest
+    // HTTP probe answered 403 or 5xx: it blocks us or is broken upstream, so
+    // the scan only fails or reports the error page while holding a slot.
+    const blocked = SKIP_BLOCKED_SERVICE_CATEGORIES.has(jobCategory)
+      ? await this.blockedWebServiceIds(
+          plannedInputs.flatMap((p) => (p.serviceId ? [p.serviceId] : [])),
+        )
+      : new Set<string>();
+
+    for (const planned of plannedInputs) {
+      if (planned.serviceId && blocked.has(planned.serviceId)) continue;
       const assetService = planned.serviceId
         ? loaded.services.get(planned.serviceId)
         : undefined;
@@ -366,6 +388,27 @@ export class JobsRegistryService {
     }
 
     return jobsToInsert;
+  }
+
+  /**
+   * Web services whose latest HTTP probe answered 403 or 5xx (see
+   * {@link isBlockedHttpStatus}), among the given ids.
+   */
+  private async blockedWebServiceIds(serviceIds: string[]): Promise<Set<string>> {
+    if (serviceIds.length === 0) return new Set();
+    const rows: { assetServiceId: string; status_code: number | null }[] =
+      await this.dataSource.query(
+        `SELECT DISTINCT ON (hr."assetServiceId") hr."assetServiceId", hr.status_code
+           FROM http_responses hr
+          WHERE hr."assetServiceId" = ANY($1::uuid[])
+          ORDER BY hr."assetServiceId", hr."createdAt" DESC`,
+        [serviceIds],
+      );
+    return new Set(
+      rows
+        .filter((r) => isBlockedHttpStatus(r.status_code))
+        .map((r) => r.assetServiceId),
+    );
   }
 
   /**

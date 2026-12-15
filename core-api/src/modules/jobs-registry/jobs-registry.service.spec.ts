@@ -81,6 +81,7 @@ describe('JobsRegistryService', () => {
   const mockDataSource = {
     createQueryRunner: jest.fn(),
     getRepository: jest.fn(),
+    query: jest.fn().mockResolvedValue([]),
   };
 
   const mockDataAdapterService = {
@@ -1084,9 +1085,43 @@ describe('JobsRegistryService', () => {
       mockJobHistoryRepository.save = jest.fn().mockResolvedValue({ id: 'jh-1' });
       mockConnectorRegistryService.getConnector.mockReturnValue(null);
       mockDataSource.getRepository.mockReturnValue(mockJobRepo);
+      mockDataSource.query.mockResolvedValue([]);
       load = jest
         .spyOn((service as any).stepScope, 'load')
         .mockResolvedValue(loadedScope());
+    });
+
+    it('skips a web service whose latest probe answered 403 or 5xx', async () => {
+      for (const status of [403, 502, 530]) {
+        mockDataSource.query.mockResolvedValueOnce([
+          { assetServiceId: web8443.id, status_code: status },
+        ]);
+        const jobs = await run({ tool: nikto, targetIds: ['t-1'] });
+        // Only the never-probed apex host is left; the blocked service is not scanned.
+        expect(jobs.map((job) => [job.asset, job.assetService])).toEqual([[apex, undefined]]);
+      }
+      expect(mockDataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('FROM http_responses hr'),
+        [[web8443.id]],
+      );
+    });
+
+    it('still scans a web service that answered 200, 401, 404 or 429', async () => {
+      for (const status of [200, 401, 404, 429]) {
+        mockDataSource.query.mockResolvedValueOnce([
+          { assetServiceId: web8443.id, status_code: status },
+        ]);
+        const jobs = await run({ tool: nikto, targetIds: ['t-1'] });
+        expect(jobs.map((job) => job.assetService)).toEqual([undefined, web8443]);
+      }
+    });
+
+    it('does not filter web services for other categories (e.g. screenshots)', async () => {
+      const screenshot = tool('screenshot', [
+        { name: ToolCategory.SCREENSHOT, targetTypes: [TargetType.DOMAIN], inputs: [DataKind.WEB] },
+      ]);
+      await run({ tool: screenshot, targetIds: ['t-1'] });
+      expect(mockDataSource.query).not.toHaveBeenCalled();
     });
 
     it("plans the jobs over the scope with the category's inputs", async () => {
