@@ -1036,9 +1036,14 @@ drain:
 			break drain
 		case <-regCh:
 			// Connector connected: the connect timeout no longer applies. The
-			// stopped timer's channel (nil) disables this case permanently.
+			// stopped timer's channel (nil) disables the timeout case
+			// permanently. regCh is a CLOSED channel from now on, and a closed
+			// channel is always ready: without nilling it, this select wakes up
+			// immediately on every pass and spins a full CPU core for the
+			// rest of the scan.
 			timer.Stop()
 			timerC = nil
+			regCh = nil
 		case <-timerC:
 			// Connector never connected: cancel the container (best-effort,
 			// still terminal on failure) and fail the job. OnConnectorDown
