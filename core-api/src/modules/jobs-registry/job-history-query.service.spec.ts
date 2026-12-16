@@ -814,7 +814,7 @@ describe('JobHistoryQueryService', () => {
         (s) => typeof s === 'string' && s.includes('FILTER'),
       ) as string;
       expect(statusExpr).toContain(`job.status = '${JobStatus.FAILED}'`);
-      expect(statusExpr).toContain(`job.status = '${JobStatus.IN_PROGRESS}'`);
+      expect(statusExpr).toContain(`THEN '${JobStatus.IN_PROGRESS}'`);
       expect(selectArgs[0]).toContain('COUNT(*) OVER () as "total"');
       // One query serves both the page and its total
       expect(mockJobHistoryRepository.createQueryBuilder).toHaveBeenCalledTimes(
@@ -871,6 +871,30 @@ describe('JobHistoryQueryService', () => {
       );
       expect(statusExpr.indexOf(JobStatus.CANCELLED)).toBeLessThan(
         statusExpr.indexOf(JobStatus.FAILED),
+      );
+    });
+
+    it('reports a run with active jobs as in progress even when some failed', async () => {
+      const { paged } = stubHistoryQueryBuilder();
+      const { qb, selectArgs } = paged;
+      qb.getRawMany.mockResolvedValue([]);
+
+      await service.getManyJobHistories(mockWorkspaceId, {
+        page: 1,
+        limit: 10,
+        sortBy: 'createdAt',
+        sortOrder: 'DESC',
+      } as any);
+
+      const statusExpr = selectArgs[0].find(
+        (s) => typeof s === 'string' && s.includes('FILTER'),
+      ) as string;
+      // A failed arjun job must not paint a run whose nuclei/ZAP jobs are
+      // still queued or running as failed: the active branch comes first.
+      const activeBranch = `WHEN COUNT(*) FILTER (WHERE job.status IN ('${JobStatus.PENDING}', '${JobStatus.IN_PROGRESS}')) > 0`;
+      expect(statusExpr).toContain(activeBranch);
+      expect(statusExpr.indexOf(activeBranch)).toBeLessThan(
+        statusExpr.indexOf(`THEN '${JobStatus.FAILED}'`),
       );
     });
 
