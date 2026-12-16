@@ -539,6 +539,11 @@ func Start(ctx context.Context, cfg *config.Config, events chan<- TuiEvent) {
 				// containers yet. Bounded to 30s so a hung engine cannot stall
 				// startup; failures are logged by the runtime, never fatal.
 				reconcileStartupOrphans(workerCtx, dockerRT, grpcClient.OwnerID(), 30*time.Second)
+				// Hard-timeout cancel must end the job's drain (reason + result
+				// channel close), pooled or not: see Manager.cancelTimeout.
+				if proxy != nil {
+					mgrInit.SetTerminator(proxy)
+				}
 				log.Success("execution manager ready (Docker runtime, unlimited concurrency, %s)", poolMode)
 
 				if cfg.AgentSandbox {

@@ -928,6 +928,7 @@ func handleConnectorResult(ctx context.Context, execID string, grpcClient *grpcc
 	// timeout case for the rest of the drain.
 	var timerC <-chan time.Time = timer.C
 	submittedAny := false
+	untrackedTicks := 0
 
 	// Accumulated structured findings for the vulnerabilities, url_discovery
 	// and ports_scanner categories: chunks are aggregated and submitted ONCE at
@@ -1007,6 +1008,28 @@ drain:
 			if mgr.IsIdle(execID) {
 				continue
 			}
+			// Safety net: the execution was cancelled out from under this
+			// drain (hard timeout, core cancel, container eviction) but its
+			// result channel was never closed. Nothing will ever arrive, and
+			// waiting holds the worker slot until restart (seen with reused
+			// nuclei containers killed by the timeout). Two consecutive ticks
+			// let a canceller that closes the channel itself finish first.
+			// Closing via OnConnectorDown (not break) still drains any
+			// buffered results before finalizing.
+			if !mgr.Tracked(execID) {
+				untrackedTicks++
+				if untrackedTicks >= 2 {
+					reason := "execution no longer tracked by the worker (cancelled or container removed) before the connector completed"
+					log.Warning("[%s] connector drain orphaned: %s exec=%s", entry.jobID, reason, execID)
+					if !proxy.HasDone(execID) {
+						proxy.SetError(execID, reason)
+					}
+					proxy.OnConnectorDown(execID)
+					healthC = nil
+				}
+				continue
+			}
+			untrackedTicks = 0
 			res, err := mgr.Inspect(ctx, execID)
 			if err != nil {
 				continue // transient inspect error — try next tick

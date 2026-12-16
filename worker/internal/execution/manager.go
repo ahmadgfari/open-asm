@@ -60,6 +60,10 @@ type Manager struct {
 	// evictor removes a dead container from the proxy (structural
 	// connector.Evictor; nil = no proxy wiring).
 	evictor containerEvictor
+	// terminator closes an execution's result channel (with a reason) when
+	// the hard timeout cancels it (structural connector.Proxy; nil = no
+	// proxy wiring). See cancelTimeout.
+	terminator execTerminator
 
 	// tokenMu guards tokens: per-execution single-use connector auth tokens
 	// (one token = one execution). They are minted before container creation
@@ -98,6 +102,11 @@ type containerEvictor interface {
 	RemoveContainer(containerID string)
 }
 
+type execTerminator interface {
+	SetError(execID, errMsg string)
+	OnConnectorDown(execID string)
+}
+
 // NewManager creates a Manager backed by rt with at most maxConcurrency
 // concurrent executions (<=0 means unlimited — the worker semaphore is then
 // the sole concurrency gate).
@@ -134,6 +143,24 @@ func (m *Manager) SetStreamBinder(b streamBinder) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.binder = b
+}
+
+// SetTerminator wires the proxy calls that end a timed-out execution's drain
+// (connector package, structural). Nil = no proxy to notify.
+func (m *Manager) SetTerminator(t execTerminator) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.terminator = t
+}
+
+// Tracked reports whether execID is still a live execution of this manager.
+// False once it was released, cancelled (timeout, core request, health) or
+// never existed.
+func (m *Manager) Tracked(execID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.execs[execID]
+	return ok
 }
 
 // SetEvictor wires proxy container removal for the sweeper (connector
@@ -577,8 +604,9 @@ func (m *Manager) Submit(ctx context.Context, spec JobSpec) (string, error) {
 func (m *Manager) armTimeout(id string, spec JobSpec) {
 	if secs := timeoutSeconds(spec.Limits); secs > 0 {
 		execID := id
-		time.AfterFunc(time.Duration(secs)*time.Second, func() {
-			m.cancelTimeout(execID)
+		d := time.Duration(secs) * time.Second
+		time.AfterFunc(d, func() {
+			m.cancelTimeout(execID, d)
 		})
 	}
 }
@@ -586,9 +614,24 @@ func (m *Manager) armTimeout(id string, spec JobSpec) {
 // cancelTimeout best-effort cancels an execution when its timer fires. The
 // only failure is "not found" (already removed); per the terminal-logging
 // mandate it is still reported, never silently dropped.
-func (m *Manager) cancelTimeout(execID string) {
+//
+// A successful cancel also ends the job's drain: the timeout reason is
+// recorded and the result channel closed (the same calls the core-request
+// cancel path makes). Without this a reused pooled container killed here left
+// its drain waiting forever — Cancel evicts the container from the proxy, so
+// the stream-death path falls back to the container's creator execution and
+// never closes the current one's channel, holding the worker slot.
+func (m *Manager) cancelTimeout(execID string, d time.Duration) {
 	if err := m.Cancel(context.Background(), execID); err != nil {
 		m.logError("timeout cancel failed", err)
+		return
+	}
+	m.mu.Lock()
+	t := m.terminator
+	m.mu.Unlock()
+	if t != nil {
+		t.SetError(execID, fmt.Sprintf("execution timed out after %s (cancelled by worker)", d))
+		t.OnConnectorDown(execID)
 	}
 }
 
@@ -613,7 +656,7 @@ func (m *Manager) SubmitWithTimeout(ctx context.Context, spec JobSpec, timeout t
 		}
 		execID := id
 		time.AfterFunc(timeout, func() {
-			m.cancelTimeout(execID)
+			m.cancelTimeout(execID, timeout)
 		})
 		return id, nil
 	}
