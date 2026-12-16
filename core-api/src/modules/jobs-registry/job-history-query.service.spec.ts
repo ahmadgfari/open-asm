@@ -1082,4 +1082,50 @@ describe('JobHistoryQueryService', () => {
       expect(paged.qb.andWhere).not.toHaveBeenCalled();
     });
   });
+
+  describe('estimateQueueEtaSeconds', () => {
+    type EtaService = {
+      estimateQueueEtaSeconds(historyId: string): Promise<number | null>;
+    };
+
+    it('divides the remaining queued work by the jobs running now', async () => {
+      // Given: 148 nuclei (~600s) + 134 zap (~34s) ahead of and including the
+      // run's last job, 6 jobs running across the workers
+      const query = jest
+        .fn()
+        .mockResolvedValue([{ work: String(148 * 600 + 134 * 34), running: '6' }]);
+      (mockDataSource as Record<string, unknown>).query = query;
+
+      // When
+      const eta = await (service as unknown as EtaService).estimateQueueEtaSeconds('run-1');
+
+      // Then: hours, not the minutes step-progress produced
+      expect(eta).toBe(Math.round((148 * 600 + 134 * 34) / 6));
+      const sql = (query.mock.calls[0][0] as string).replace(/\s+/g, ' ');
+      // Everything dispatched before the run's last active job counts: the
+      // claim orders by priority ASC, then createdAt ASC
+      expect(sql).toContain('(j.priority, j."createdAt") <= (last.priority, last."createdAt")');
+      expect(query.mock.calls[0][1]).toEqual(['run-1']);
+    });
+
+    it('treats an idle queue as one slot instead of dividing by zero', async () => {
+      (mockDataSource as Record<string, unknown>).query = jest
+        .fn()
+        .mockResolvedValue([{ work: '1200', running: '0' }]);
+
+      const eta = await (service as unknown as EtaService).estimateQueueEtaSeconds('run-1');
+
+      expect(eta).toBe(1200);
+    });
+
+    it('returns null when the run has no active jobs', async () => {
+      (mockDataSource as Record<string, unknown>).query = jest
+        .fn()
+        .mockResolvedValue([{ work: null, running: '3' }]);
+
+      const eta = await (service as unknown as EtaService).estimateQueueEtaSeconds('run-1');
+
+      expect(eta).toBeNull();
+    });
+  });
 });

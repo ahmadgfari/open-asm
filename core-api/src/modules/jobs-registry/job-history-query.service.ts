@@ -461,7 +461,7 @@ export class JobHistoryQueryService {
       stepsTotal: stepsTotal > 0 ? stepsTotal : tools.length,
       etaSeconds:
         activeJobsCount > 0 && progress > 0
-          ? await this.estimateEtaSeconds(workflow?.id, historyId, progress)
+          ? await this.combinedEtaSeconds(workflow?.id, historyId, progress)
           : null,
       failureReason,
     };
@@ -483,6 +483,81 @@ export class JobHistoryQueryService {
       .limit(1)
       .getRawOne<{ message: string }>();
     return row?.message?.trim() || null;
+  }
+
+  /**
+   * The larger of the queue-based estimate (work actually left) and the
+   * history-based one (covers steps that have not created their jobs yet).
+   * Step progress alone badly underestimates a run whose last steps hold most
+   * of the jobs: 6/8 steps done with 280 nuclei/ZAP jobs left read "~8m".
+   */
+  private async combinedEtaSeconds(
+    workflowId: string | undefined,
+    historyId: string,
+    progress: number,
+  ): Promise<number | null> {
+    const [queue, history] = await Promise.all([
+      this.estimateQueueEtaSeconds(historyId),
+      this.estimateEtaSeconds(workflowId, historyId, progress),
+    ]);
+    if (queue === null) return history;
+    if (history === null) return queue;
+    return Math.max(queue, history);
+  }
+
+  /**
+   * Remaining time from the job queue. Dispatch claims by priority ASC, then
+   * createdAt ASC, so the run is done once every active job ordered at or
+   * before its last active job has finished — its own and other runs' alike.
+   * Each such job costs its tool's median duration over the last 30 days
+   * (pick → completion; 5 min when the tool has no history), minus the time a
+   * running job already spent. The total is spread over the jobs running now
+   * (the slots the workers fill), at least one.
+   */
+  private async estimateQueueEtaSeconds(
+    historyId: string,
+  ): Promise<number | null> {
+    const rows: { work: string | null; running: string }[] =
+      await this.dataSource.query(
+        `WITH last AS (
+           SELECT priority, "createdAt" FROM jobs
+            WHERE "jobHistoryId" = $1
+              AND status IN ('${JobStatus.PENDING}', '${JobStatus.IN_PROGRESS}')
+            ORDER BY priority DESC, "createdAt" DESC
+            LIMIT 1
+         ),
+         med AS (
+           SELECT "toolId",
+                  percentile_cont(0.5) WITHIN GROUP (
+                    ORDER BY EXTRACT(EPOCH FROM ("completedAt" - "pickJobAt"))
+                  ) AS s
+             FROM jobs
+            WHERE status = '${JobStatus.COMPLETED}'
+              AND "pickJobAt" IS NOT NULL AND "completedAt" IS NOT NULL
+              AND "completedAt" > NOW() - INTERVAL '30 days'
+            GROUP BY "toolId"
+         )
+         SELECT
+           (SELECT SUM(
+                     CASE WHEN j.status = '${JobStatus.IN_PROGRESS}' AND j."pickJobAt" IS NOT NULL
+                          THEN GREATEST(COALESCE(med.s, 300) - EXTRACT(EPOCH FROM (NOW() - j."pickJobAt")), 0)
+                          ELSE COALESCE(med.s, 300)
+                     END)
+              FROM jobs j
+              CROSS JOIN last
+              LEFT JOIN med ON med."toolId" = j."toolId"
+             WHERE j.status IN ('${JobStatus.PENDING}', '${JobStatus.IN_PROGRESS}')
+               AND (j.priority, j."createdAt") <= (last.priority, last."createdAt")
+           ) AS work,
+           (SELECT COUNT(*) FROM jobs WHERE status = '${JobStatus.IN_PROGRESS}') AS running`,
+        [historyId],
+      );
+    const row = rows[0];
+    if (!row || row.work === null || row.work === undefined) return null;
+    const work = Number(row.work);
+    if (!Number.isFinite(work)) return null;
+    const slots = Math.max(1, Number(row.running) || 0);
+    return Math.max(0, Math.round(work / slots));
   }
 
   /**
