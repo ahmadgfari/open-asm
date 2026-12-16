@@ -68,6 +68,12 @@ type Manager struct {
 	// Register handshake goroutines.
 	tokenMu sync.RWMutex
 	tokens  map[string]string
+	// inflight holds the executions whose Submit minted a token but has not
+	// tracked them in execs yet (container create/start in progress). Guarded
+	// by tokenMu. gcEgressTokens keeps their tokens: without this a sweep tick
+	// landing between mint and execs insert deleted the token and the
+	// connector's Register was rejected with "invalid token".
+	inflight map[string]struct{}
 
 	// pending counts Submits holding a reserved maxConcurrency slot whose
 	// execution is not yet in execs: with the lock narrowed (rt.Create/Start
@@ -101,6 +107,7 @@ func NewManager(rt runtime.ExecutionRuntime, maxConcurrency int) *Manager {
 		maxConcurrency: maxConcurrency,
 		execs:          map[string]*Execution{},
 		tokens:         map[string]string{},
+		inflight:       map[string]struct{}{},
 	}
 }
 
@@ -239,8 +246,19 @@ func (m *Manager) Submit(ctx context.Context, spec JobSpec) (string, error) {
 	token := generateExecToken()
 	m.tokenMu.Lock()
 	m.tokens[id] = token
+	if m.inflight == nil {
+		m.inflight = map[string]struct{}{}
+	}
+	m.inflight[id] = struct{}{}
 	m.tokenMu.Unlock()
 	spec.ConnectorToken = token
+	// Whatever the outcome, the execution is no longer in flight when Submit
+	// returns: tracked in execs (GC keeps it) or failed (token deleted).
+	defer func() {
+		m.tokenMu.Lock()
+		delete(m.inflight, id)
+		m.tokenMu.Unlock()
+	}()
 
 	// Manifest resource limits → runtime opts. Malformed values must never
 	// fail the job: warn and run unlimited (CPU=0/Memory=0 in Docker terms).
@@ -884,7 +902,7 @@ func (m *Manager) gcEgressTokens() {
 	}
 	m.tokenMu.Lock()
 	for id := range m.tokens {
-		if !keep[id] {
+		if _, submitting := m.inflight[id]; !keep[id] && !submitting {
 			delete(m.tokens, id)
 		}
 	}
