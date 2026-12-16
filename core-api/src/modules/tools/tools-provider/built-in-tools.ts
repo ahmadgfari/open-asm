@@ -43,7 +43,7 @@ export const builtInTools: Tool[] = [
       })) as Asset[];
     },
     version: '2.8.0',
-    priority: JobPriority.MEDIUM,
+    priority: JobPriority.HIGH, // gates the rest of a discovery run: claim before vuln-scan backlog
   },
   {
     name: 'httpx',
@@ -61,7 +61,7 @@ export const builtInTools: Tool[] = [
       'httpx -duc -u {{value}} -status-code -favicon -asn -title -web-server -irr -tech-detect -ip -cname -location -tls-grab -cdn -probe -json -follow-redirects -timeout 10 -threads 100 -silent',
     parser: JSON.parse,
     version: '1.7.1',
-    priority: JobPriority.MEDIUM,
+    priority: JobPriority.HIGH, // gates the rest of a discovery run: claim before vuln-scan backlog
   },
   {
     name: 'screenshot',
@@ -104,6 +104,6 @@ export const builtInTools: Tool[] = [
       return parsed;
     },
     version: '2.3.5',
-    priority: JobPriority.MEDIUM,
+    priority: JobPriority.HIGH, // gates the rest of a discovery run: claim before vuln-scan backlog
   },
 ];

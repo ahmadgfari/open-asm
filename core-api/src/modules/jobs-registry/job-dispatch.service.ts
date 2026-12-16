@@ -99,8 +99,9 @@ export class JobDispatchService {
         .innerJoinAndSelect('asset.target', 'target')
         .leftJoinAndSelect('jobs.tool', 'tool')
         .where('jobs.status = :status', { status: JobStatus.PENDING })
-        // [OPT-1] Use addOrderBy for compound sort (priority first, then createdAt)
-        .orderBy('jobs.priority', 'DESC')
+        // [OPT-1] Use addOrderBy for compound sort (priority first, then createdAt).
+        // JobPriority: lower value = more urgent (CRITICAL = 0), so ascending.
+        .orderBy('jobs.priority', 'ASC')
         .addOrderBy('jobs.createdAt', 'ASC');
 
       // [OPT-3] Only join workspace when actually needed

@@ -123,6 +123,19 @@ describe('JobDispatchService', () => {
       expect(qb.limit).toHaveBeenCalledWith(100);
     });
 
+    it('claims the most urgent priority first (lower value = higher priority)', async () => {
+      // Given: JobPriority.CRITICAL = 0 … BACKGROUND = 4
+      const { qb } = givenWorkerAndQueue(buildWorker(), []);
+
+      // When
+      await service.getNextJobs('worker-uuid', 1);
+
+      // Then: ascending priority, then oldest first — recon steps (HIGH)
+      // must not wait behind a long backlog of MEDIUM vulnerability scans
+      expect(qb.orderBy).toHaveBeenCalledWith('jobs.priority', 'ASC');
+      expect(qb.addOrderBy).toHaveBeenCalledWith('jobs.createdAt', 'ASC');
+    });
+
     it('returns an empty list and rolls back when nothing is claimable', async () => {
       // Given: an idle queue
       const { queryRunner } = givenWorkerAndQueue(buildWorker(), []);
