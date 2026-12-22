@@ -213,6 +213,8 @@ export type BulkTargetResultDto = {
   created: Target[];
   /** List of target values that were skipped (already exist) */
   skipped: string[];
+  /** Existing targets whose seed URLs were added instead of creating them again */
+  seeded?: string[];
   /** Total number of targets requested to create */
   totalRequested: number;
   /** Total number of targets successfully created */
@@ -240,6 +242,8 @@ export type CreateTargetDto = {
   settings?: GitOrgTargetSettingsDto;
   /** The type of target (DOMAIN, CIDR, IP, or GIT_ORG) */
   type?: TargetType;
+  /** DOMAIN/IP only: exact URLs on this host to test (seed URLs). They become discovered URLs of the host once it is probed, so URL steps (Arjun, nuclei DAST) scan them. When the target already exists, the URLs are added to it. */
+  seedUrls?: string[];
 };
 
 export type CreateMultipleTargetsDto = {

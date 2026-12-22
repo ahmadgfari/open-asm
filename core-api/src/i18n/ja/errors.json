@@ -280,5 +280,8 @@
   "workspaceIdRequired": "ワークスペース ID は必須です",
   "workspaceMemberNotFound": "ワークスペースメンバーが見つかりません",
   "workspaceNotFound": "ワークスペースが見つかりません",
-  "workspaceOwnerCannotModified": "ワークスペースのオーナーは変更できません"
+  "workspaceOwnerCannotModified": "ワークスペースのオーナーは変更できません",
+  "seedUrlsTargetType": "URL を追加できるのはドメインまたは IP のターゲットのみです（{type} {value} は不可）",
+  "seedUrlOtherHost": "URL {invalid} は {value} のものではありません（同じホストの http/https のみ）",
+  "runNotFoundInWorkspace": "ワークスペースに実行が見つかりません"
 }

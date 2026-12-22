@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 import { Target, TargetType } from '../entities/target.entity';
 import { TargetSourceDto } from '../target-source.dto';
+import { MAX_SEED_URL_LENGTH, MAX_SEED_URLS_PER_TARGET } from '../seed-urls';
 import { SeverityCountsDto } from '@/modules/projects/dto/project-assets.dto';
 import { ScanProgressDto, TargetProjectRefDto } from './target-overview.dto';
 
@@ -100,6 +101,20 @@ export class CreateTargetDto {
   @IsEnum(TargetType)
   @IsOptional()
   type?: TargetType = TargetType.DOMAIN;
+
+  @ApiProperty({
+    required: false,
+    type: [String],
+    description:
+      'DOMAIN/IP only: exact URLs on this host to test (seed URLs). They become discovered URLs of the host once it is probed, so URL steps (Arjun, nuclei DAST) scan them. When the target already exists, the URLs are added to it.',
+    example: ['https://api.example.com/v1/fetch?url='],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_SEED_URLS_PER_TARGET)
+  @IsString({ each: true })
+  @MaxLength(MAX_SEED_URL_LENGTH, { each: true })
+  seedUrls?: string[];
 }
 
 /**
@@ -137,6 +152,14 @@ export class BulkTargetResultDto {
     example: ['existing.com', 'duplicate.com'],
   })
   skipped: string[];
+
+  @ApiProperty({
+    required: false,
+    description:
+      'Existing targets whose seed URLs were added instead of creating them again',
+    example: ['api.example.com'],
+  })
+  seeded?: string[];
 
   @ApiProperty({
     description: 'Total number of targets requested to create',

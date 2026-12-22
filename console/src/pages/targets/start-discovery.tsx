@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   useTargetsControllerCreateMultipleTargets,
   type BulkTargetResultDto,
+  type CreateTargetDto,
 } from '@/services/apis/gen/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
@@ -15,6 +16,7 @@ import { useForm } from 'react-hook-form';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { GitOrgPicker } from './components/git-org-picker';
+import { parseTargetInput, splitTargetEntries } from './target-input';
 
 const domainRegex = /^(?!:\/\/)([a-zA-Z0-9-_]+\.)+[a-zA-Z]{2,}$/;
 // /24 (256 IPs) down to /32 — the widest range the API accepts.
@@ -89,18 +91,17 @@ const findDuplicates = (values: string[]): string[] => {
  * Validate multiple domains using the same regex pattern
  */
 const validateDomains = (input: string): string | true => {
-  const targets = parseTargetsInput(input);
-
+  // Domains or full URLs on a domain (grouped per host on submit).
+  const { targets, invalid } = parseTargetInput(input, 'DOMAIN', domainRegex);
+  if (invalid.length > 0) {
+    const target = invalid[0];
+    return target.includes('://')
+      ? t('targets.start.invalidUrl', { target })
+      : t('targets.start.invalidDomain', { target });
+  }
   if (targets.length === 0) {
     return t('targets.start.domainRequired');
   }
-
-  for (const target of targets) {
-    if (!domainRegex.test(target)) {
-      return t('targets.start.invalidDomain', { target });
-    }
-  }
-
   return true;
 };
 
@@ -127,18 +128,17 @@ const validateCidr = (input: string): string | true => {
  * Validate multiple IP addresses
  */
 const validateIp = (input: string): string | true => {
-  const targets = parseTargetsInput(input);
-
+  // IP addresses or full URLs on an IP (grouped per host on submit).
+  const { targets, invalid } = parseTargetInput(input, 'IP', ipRegex);
+  if (invalid.length > 0) {
+    const target = invalid[0];
+    return target.includes('://')
+      ? t('targets.start.invalidUrl', { target })
+      : t('targets.start.invalidIp', { target });
+  }
   if (targets.length === 0) {
     return t('targets.start.ipRequired');
   }
-
-  for (const target of targets) {
-    if (!ipRegex.test(target)) {
-      return t('targets.start.invalidIp', { target });
-    }
-  }
-
   return true;
 };
 
@@ -170,6 +170,24 @@ export default function StartDiscovery() {
   };
 
   function onSubmit(data: FormValues) {
+    if (targetType === 'DOMAIN' || targetType === 'IP') {
+      // One target per host; its URLs ride along as seed URLs.
+      const { targets: parsed } = parseTargetInput(
+        data.value,
+        targetType,
+        targetType === 'IP' ? ipRegex : domainRegex,
+      );
+      clearErrors('value');
+      submitTargets(
+        parsed.map((target) => ({
+          value: target.value,
+          type: targetType,
+          ...(target.seedUrls ? { seedUrls: target.seedUrls } : {}),
+        })),
+      );
+      return;
+    }
+
     const targets = parseTargetsInput(data.value);
     const duplicates = findDuplicates(targets);
 
@@ -189,11 +207,13 @@ export default function StartDiscovery() {
       new Set(targets.map((item) => item.toLowerCase())),
     );
 
+    submitTargets(uniqueTargets.map((value) => ({ value, type: targetType })));
+  }
+
+  function submitTargets(targets: CreateTargetDto[]) {
     mutate(
       {
-        data: {
-          targets: uniqueTargets.map((value) => ({ value, type: targetType })),
-        },
+        data: { targets },
       },
       {
         onError: (error: unknown) => {
@@ -208,6 +228,15 @@ export default function StartDiscovery() {
           });
         },
         onSuccess: (res: BulkTargetResultDto) => {
+          const seeded = res.seeded?.length ?? 0;
+          if (seeded > 0) {
+            toast.success(t('targets.start.seeded', { count: seeded }));
+          }
+          if (res.totalCreated === 0 && seeded > 0) {
+            reset();
+            queryClient.refetchQueries({ queryKey: ['targets'] });
+            navigate({ to: '/targets', search: { page: 1, pageSize: 100 } });
+          }
           if (res.totalCreated > 0) {
             toast.success(
               t('targets.start.created', { count: res.totalCreated }),
@@ -244,6 +273,11 @@ export default function StartDiscovery() {
                 ? t('targets.start.gitOrgHint')
                 : t('targets.start.hint')}
             </p>
+            {(targetType === 'DOMAIN' || targetType === 'IP') && (
+              <p className="text-muted-foreground mt-1 text-sm">
+                {t('targets.start.urlHint')}
+              </p>
+            )}
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -326,36 +360,34 @@ export default function StartDiscovery() {
                   const pastedText = e.clipboardData?.getData('text') || '';
                   const trimmedText = pastedText.trim();
 
-                  // Parse multiple targets from pasted text (comma or newline separated)
-                  const pastedTargets = trimmedText
-                    .split(/[,\n]+/)
-                    .map((item) => item.trim())
-                    .filter((item) => item.length > 0)
-                    .map((target) => {
-                      if (targetType === 'CIDR' || targetType === 'IP') {
-                        return target;
-                      }
-                      // Extract root domain from URL if needed
-                      try {
-                        const url = new URL(
-                          target.includes('://') ? target : `http://${target}`,
-                        );
-                        return url.hostname || target;
-                      } catch {
-                        return target;
-                      }
-                    });
+                  // Parse multiple targets from pasted text (one per line, or
+                  // comma separated). Full URLs are kept as typed: for a
+                  // domain or IP they become the target's seed URLs.
+                  const pastedTargets =
+                    targetType === 'CIDR'
+                      ? trimmedText
+                          .split(/[,\n]+/)
+                          .map((item) => item.trim())
+                          .filter((item) => item.length > 0)
+                      : splitTargetEntries(trimmedText);
 
                   // Get current value and merge
                   const currentValue = getValues('value') || '';
                   const currentTargets = currentValue
-                    ? parseTargetsInput(currentValue)
+                    ? targetType === 'CIDR'
+                      ? parseTargetsInput(currentValue)
+                      : splitTargetEntries(currentValue)
                     : [];
                   const allTargets = [...currentTargets, ...pastedTargets];
 
-                  // Remove duplicates
+                  // Remove duplicates (a URL keeps its case: paths are
+                  // case-sensitive)
                   const uniqueTargets = Array.from(
-                    new Set(allTargets.map((d) => d.toLowerCase())),
+                    new Set(
+                      allTargets.map((d) =>
+                        d.includes('://') ? d : d.toLowerCase(),
+                      ),
+                    ),
                   );
 
                   setValue('value', uniqueTargets.join('\n'));

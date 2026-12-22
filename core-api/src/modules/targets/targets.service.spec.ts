@@ -380,6 +380,123 @@ describe('TargetsService', () => {
       jest.restoreAllMocks();
     });
 
+    describe('seed URLs', () => {
+      const runInTx = (manager: EntityManager) => {
+        (mockTargetRepository.manager as EntityManager).transaction = jest
+          .fn()
+          .mockImplementation(
+            (callback: (manager: EntityManager) => Promise<unknown>) =>
+              callback(manager),
+          );
+      };
+
+      it('keeps the URLs on the new primary asset', async () => {
+        const created = [
+          { id: randomUUID(), value: 'api.example.com', type: TargetType.DOMAIN },
+        ] as unknown as Target[];
+        const manager = createMockEntityManager({ createdTargets: created });
+        runInTx(manager);
+
+        await service.createMultipleTargets(
+          {
+            targets: [
+              {
+                value: 'api.example.com',
+                seedUrls: [
+                  'https://api.example.com/fetch?url=',
+                  'https://api.example.com/fetch?url=',
+                ],
+              },
+            ],
+          },
+          workspaceId,
+          userContext,
+        );
+
+        // values() call #2 is the asset insert (call #1 inserts targets)
+        const assets = (manager as any).createQueryBuilder().values.mock
+          .calls[1][0] as Array<Record<string, unknown>>;
+        expect(assets[0]).toMatchObject({
+          value: 'api.example.com',
+          isPrimary: true,
+          metadata: { seedUrls: ['https://api.example.com/fetch?url='] },
+        });
+      });
+
+      it('rejects a URL of another host', async () => {
+        await expect(
+          service.createMultipleTargets(
+            {
+              targets: [
+                { value: 'api.example.com', seedUrls: ['https://evil.test/x'] },
+              ],
+            },
+            workspaceId,
+            userContext,
+          ),
+        ).rejects.toThrow('does not belong to api.example.com');
+      });
+
+      it('rejects URLs on a CIDR target', async () => {
+        await expect(
+          service.createMultipleTargets(
+            {
+              targets: [
+                {
+                  value: '203.0.113.0/30',
+                  type: TargetType.CIDR,
+                  seedUrls: ['http://203.0.113.1/'],
+                },
+              ],
+            },
+            workspaceId,
+            userContext,
+          ),
+        ).rejects.toThrow('only a domain or IP target');
+      });
+
+      it('adds the URLs to a target that already exists instead of failing', async () => {
+        const manager = createMockEntityManager({
+          existingTargets: ['api.example.com'],
+        });
+        runInTx(manager);
+        const query = jest
+          .fn()
+          // primary asset of the existing target, with one seed already
+          .mockResolvedValueOnce([
+            { id: 'asset-1', seeds: ['https://api.example.com/old?id=1'] },
+          ])
+          .mockResolvedValue([]);
+        (mockTargetRepository.manager as any).query = query;
+
+        const result = await service.createMultipleTargets(
+          {
+            targets: [
+              {
+                value: 'api.example.com',
+                seedUrls: ['https://api.example.com/fetch?url='],
+              },
+            ],
+          },
+          workspaceId,
+          userContext,
+        );
+
+        expect(result.created).toEqual([]);
+        expect(result.seeded).toEqual(['api.example.com']);
+        const update = query.mock.calls.find((c) =>
+          String(c[0]).includes('UPDATE assets'),
+        );
+        expect(update?.[1]).toEqual([
+          'asset-1',
+          JSON.stringify([
+            'https://api.example.com/old?id=1',
+            'https://api.example.com/fetch?url=',
+          ]),
+        ]);
+      });
+    });
+
     it('should create multiple targets successfully', async () => {
       // Arrange
       const targetValues = ['target1.com', 'target2.com', 'target3.com'];

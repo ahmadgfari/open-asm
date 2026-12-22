@@ -52,6 +52,8 @@ import { resolveTargetLogo } from './target-logo';
 import { STALE_DAYS } from './target-overview.service';
 import { TargetSourceDto, toTargetSourceDto } from './target-source.dto';
 import { InvalidInputError, NotFoundError } from '@/common/errors/domain.errors';
+import { materializeSeedUrls } from '../data-adapter/seed-urls.materialize';
+import { normalizeSeedUrls } from './seed-urls';
 
 /** Rows per INSERT — 4 bind params each, well under PostgreSQL's 65535 limit. */
 export const ASSET_INSERT_CHUNK = 1000;
@@ -512,6 +514,35 @@ export class TargetsService implements OnModuleInit {
       );
     }
 
+    // Seed URLs: exact URLs on the target's host, kept on its primary asset
+    // (see seed-urls.ts). Only a domain or an IP is one host.
+    for (const target of targets) {
+      if (!target.seedUrls || target.seedUrls.length === 0) {
+        delete target.seedUrls;
+        continue;
+      }
+      const type = target.type || TargetType.DOMAIN;
+      if (type !== TargetType.DOMAIN && type !== TargetType.IP) {
+        throw new InvalidInputError(
+          `URLs can be added to only a domain or IP target, not ${type} ${target.value}`,
+        );
+      }
+      const { valid, invalid } = normalizeSeedUrls(target.seedUrls, target.value);
+      if (invalid.length > 0) {
+        throw new InvalidInputError(
+          `URL ${invalid[0]} does not belong to ${target.value} (http/https on that exact host)`,
+        );
+      }
+      target.seedUrls = valid;
+    }
+    const seedsByValue = new Map(
+      targets
+        .filter((t) => t.seedUrls && t.seedUrls.length > 0)
+        .map((t) => [t.value, t.seedUrls!]),
+    );
+    // Existing targets the request only adds URLs to (filled below).
+    let seedMerges: CreateTargetDto[] = [];
+
     // Manual CIDRs are stored by network address (203.0.113.17/28 →
     // 203.0.113.16/28) and must not overlap another CIDR. Internal-network
     // CIDRs keep the worker's spelling, which the interface list matches by
@@ -567,12 +598,19 @@ export class TargetsService implements OnModuleInit {
 
         // Check for duplicates and throw error immediately if any found
         const duplicateValues: string[] = [];
+        const merges: CreateTargetDto[] = [];
         const newTargets = targets.filter((t) => {
           const networks = existingTargetsMap.get(t.value);
           if (!networks) return true;
 
           // External target: check if value exists in ANY network or as external
           if (!internalNetworkId) {
+            // Adding URLs to a host that is already a target is not a
+            // duplicate: the URLs are merged into it after the transaction.
+            if (seedsByValue.has(t.value) && networks.has(null)) {
+              merges.push(t);
+              return false;
+            }
             duplicateValues.push(t.value);
             return false;
           }
@@ -590,6 +628,7 @@ export class TargetsService implements OnModuleInit {
             `Target already exists: ${duplicateValues.join(', ')}`,
           );
         }
+        seedMerges = merges;
 
         if (isManualCidrSource) {
           await this.assertNoCidrOverlap(
@@ -659,6 +698,7 @@ export class TargetsService implements OnModuleInit {
           target: { id: string };
           value: string;
           isPrimary: boolean;
+          metadata?: { seedUrls: string[] };
         }> = [];
 
         for (const target of createdTargetEntities) {
@@ -679,19 +719,23 @@ export class TargetsService implements OnModuleInit {
             });
           } else if (target.type === TargetType.IP) {
             // For IP, create single asset record (similar to CIDR but only 1)
+            const seedUrls = seedsByValue.get(target.value);
             assetValues.push({
               id: randomUUID(),
               target: { id: target.id },
               value: target.value,
               isPrimary: true,
+              ...(seedUrls ? { metadata: { seedUrls } } : {}),
             });
           } else {
             // For DOMAIN, create single asset
+            const seedUrls = seedsByValue.get(target.value);
             assetValues.push({
               id: randomUUID(),
               target: { id: target.id },
               value: target.value,
               isPrimary: true,
+              ...(seedUrls ? { metadata: { seedUrls } } : {}),
             });
           }
         }
@@ -722,6 +766,11 @@ export class TargetsService implements OnModuleInit {
       },
     );
 
+    const seeded = await this.mergeSeedUrls(workspaceId, seedMerges);
+    if (seeded.length > 0) {
+      (result as BulkTargetResultDto).seeded = seeded;
+    }
+
     // Emit events and update scan schedules for all created targets (outside transaction)
     for (const target of result.created) {
       const typeToEvent = target.type.toLocaleLowerCase(); // e.g. DOMAIN -> domain, CIDR -> cidr
@@ -748,6 +797,50 @@ export class TargetsService implements OnModuleInit {
     }
 
     return result;
+  }
+
+  /**
+   * Adds seed URLs to targets that already exist (external, same workspace):
+   * merged into the primary asset's `metadata.seedUrls` (deduplicated,
+   * capped), then attached right away when the host already has services.
+   *
+   * @returns the target values that received URLs.
+   */
+  private async mergeSeedUrls(
+    workspaceId: string,
+    merges: CreateTargetDto[],
+  ): Promise<string[]> {
+    const seeded: string[] = [];
+    for (const target of merges) {
+      const rows: Array<{ id: string; seeds: unknown }> =
+        await this.repo.manager.query(
+          `SELECT a.id, a.metadata->'seedUrls' AS seeds
+             FROM assets a
+             JOIN targets t ON t.id = a."targetId"
+            WHERE t."workspaceId" = $1 AND t.value = $2
+              AND t."internalNetworkId" IS NULL AND a."isPrimary" = true
+            LIMIT 1`,
+          [workspaceId, target.value],
+        );
+      const asset = rows[0];
+      if (!asset) continue;
+      const existing = Array.isArray(asset.seeds)
+        ? asset.seeds.filter((u): u is string => typeof u === 'string')
+        : [];
+      const merged = normalizeSeedUrls(
+        [...existing, ...(target.seedUrls ?? [])],
+        target.value,
+      ).valid;
+      await this.repo.manager.query(
+        `UPDATE assets
+            SET metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{seedUrls}', $2::jsonb)
+          WHERE id = $1`,
+        [asset.id, JSON.stringify(merged)],
+      );
+      await materializeSeedUrls(this.repo.manager, [asset.id]);
+      seeded.push(target.value);
+    }
+    return seeded;
   }
 
   /**

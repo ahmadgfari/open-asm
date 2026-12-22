@@ -18,6 +18,7 @@ import {
 } from '../../common/enums/enum';
 import { AssetService } from '../assets/entities/asset-services.entity';
 import { serviceForUrl } from './url-owner';
+import { materializeSeedUrls } from './seed-urls.materialize';
 import { Asset } from '../assets/entities/assets.entity';
 import { DiscoveredUrl } from '../assets/entities/discovered-url.entity';
 import { DnsRecord } from '../assets/entities/dns-record.entity';
@@ -917,13 +918,32 @@ export class DataAdapterService {
 
       await Promise.all(tasks);
       await queryRunner.commitTransaction();
-
-      return;
     } catch (err) {
       await queryRunner.rollbackTransaction();
       throw err;
     } finally {
       await queryRunner.release();
+    }
+
+    // The host now has a probed service: the seed URLs the user added with
+    // the target can be attached to it. After the commit and best-effort, so
+    // a seed problem never loses the probe result.
+    const assetId = job.assetService?.assetId ?? job.asset?.id;
+    if (assetId) {
+      try {
+        const offered = await materializeSeedUrls(this.dataSource.manager, [
+          assetId,
+        ]);
+        if (offered > 0) {
+          this.logger.log(
+            `httpResponses: ${offered} seed url(s) attached for asset ${assetId}`,
+          );
+        }
+      } catch (error) {
+        this.logger.warn(
+          `httpResponses: seed urls for asset ${assetId} not attached: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
   }
 

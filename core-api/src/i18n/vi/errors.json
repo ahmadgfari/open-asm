@@ -280,5 +280,8 @@
   "workspaceIdRequired": "Workspace ID là bắt buộc",
   "workspaceMemberNotFound": "Không tìm thấy thành viên workspace",
   "workspaceNotFound": "Không tìm thấy workspace",
-  "workspaceOwnerCannotModified": "Không thể thay đổi chủ sở hữu workspace"
+  "workspaceOwnerCannotModified": "Không thể thay đổi chủ sở hữu workspace",
+  "seedUrlsTargetType": "Chỉ có thể thêm URL vào mục tiêu tên miền hoặc IP, không phải {type} {value}",
+  "seedUrlOtherHost": "URL {invalid} không thuộc về {value} (chỉ http/https trên đúng máy chủ đó)",
+  "runNotFoundInWorkspace": "Không tìm thấy lần chạy trong không gian làm việc"
 }

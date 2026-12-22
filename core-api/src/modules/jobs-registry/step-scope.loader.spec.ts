@@ -131,7 +131,9 @@ describe('StepScopeLoader', () => {
     // One URL per endpoint: same path and same parameter names
     expect(sql).toContain('DISTINCT ON (s."assetId", e.endpoint)');
     // Parameterised URLs first (what a fuzzer can inject into), then newest
-    expect(sql).toContain('ORDER BY e.has_params DESC, e."createdAt" DESC');
+    // The user's seed URLs first, then what a fuzzer can inject into, then newest
+    expect(sql).toContain(`a.metadata->'seedUrls' ? e.url`);
+    expect(sql).toContain('ORDER BY e.is_seed DESC, e.has_params DESC, e."createdAt" DESC');
     expect(params).toEqual([['a-app'], [], URL_INPUTS_PER_HOST]);
     expect(scope.urls?.get('a-app')).toHaveLength(1);
     // The service the URL was found on is loaded for the job to point at.

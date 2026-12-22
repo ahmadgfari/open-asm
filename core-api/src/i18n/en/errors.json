@@ -280,5 +280,8 @@
   "workspaceIdRequired": "Workspace ID is required",
   "workspaceMemberNotFound": "Workspace member not found",
   "workspaceNotFound": "Workspace not found",
-  "workspaceOwnerCannotModified": "The workspace owner cannot be modified"
+  "workspaceOwnerCannotModified": "The workspace owner cannot be modified",
+  "seedUrlsTargetType": "URLs can be added to only a domain or IP target, not {type} {value}",
+  "seedUrlOtherHost": "URL {invalid} does not belong to {value} (http/https on that exact host)",
+  "runNotFoundInWorkspace": "Run not found in workspace"
 }

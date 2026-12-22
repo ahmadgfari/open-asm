@@ -1028,6 +1028,37 @@ describe('DataAdapterService', () => {
       expect(mockQueryRunner.release).toHaveBeenCalled();
     });
 
+    it('attaches the host seed URLs after the probe is committed', async () => {
+      mockDataSource.createQueryRunner.mockReturnValue(mockQueryRunner);
+      mockQueryRunner.manager
+        .createQueryBuilder()
+        .execute.mockResolvedValue(undefined);
+      const query = jest.fn().mockResolvedValue([]);
+      mockDataSource.manager = { query };
+
+      await service.httpResponses({ data: mockHttpResponse, job: mockJob });
+
+      // Seeds of the probed host are looked up once the transaction is done
+      expect(mockQueryRunner.commitTransaction).toHaveBeenCalled();
+      expect(query.mock.calls[0][0]).toContain("a.metadata->'seedUrls'");
+      expect(query.mock.calls[0][1]).toEqual([['asset-id']]);
+    });
+
+    it('keeps the probe result when attaching seed URLs fails', async () => {
+      mockDataSource.createQueryRunner.mockReturnValue(mockQueryRunner);
+      mockQueryRunner.manager
+        .createQueryBuilder()
+        .execute.mockResolvedValue(undefined);
+      mockDataSource.manager = {
+        query: jest.fn().mockRejectedValue(new Error('db down')),
+      };
+
+      await expect(
+        service.httpResponses({ data: mockHttpResponse, job: mockJob }),
+      ).resolves.toBeUndefined();
+      expect(mockQueryRunner.rollbackTransaction).not.toHaveBeenCalled();
+    });
+
     it('should update asset service when response failed', async () => {
       const failedResponse = { ...mockHttpResponse, failed: true };
 

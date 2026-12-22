@@ -179,8 +179,9 @@ export class StepScopeLoader {
 
   /**
    * The URLs a `url` step takes, per host: static files dropped, one URL per
-   * endpoint (same path, same parameter names), endpoints with query
-   * parameters first, then newest, capped at URL_INPUTS_PER_HOST. Fifty
+   * endpoint (same path, same parameter names), the user's seed URLs first
+   * (`assets.metadata.seedUrls`, see targets/seed-urls.ts), then endpoints
+   * with query parameters, then newest, capped at URL_INPUTS_PER_HOST. Fifty
    * thumbnails of one gallery used to fill the cap; now the cap holds what a
    * fuzzer or parameter finder can actually work on.
    */
@@ -207,17 +208,19 @@ export class StepScopeLoader {
        ),
        one_per_endpoint AS (
          SELECT DISTINCT ON (s."assetId", e.endpoint)
-                e.url, e.has_params, e."createdAt", s."assetId", s.id AS "serviceId"
+                e.url, e.has_params, e."createdAt", s."assetId", s.id AS "serviceId",
+                COALESCE(a.metadata->'seedUrls' ? e.url, false) AS is_seed
            FROM keyed e
            JOIN asset_services s ON s.id = e."assetServiceId"
+           JOIN assets a ON a.id = s."assetId"
           WHERE s."assetId"::text = ANY($1::text[])
             AND (cardinality($2::text[]) = 0 OR s.id::text = ANY($2::text[]))
-          ORDER BY s."assetId", e.endpoint, e."createdAt" DESC
+          ORDER BY s."assetId", e.endpoint, is_seed DESC, e."createdAt" DESC
        )
        SELECT url, "assetId", "serviceId"
          FROM (SELECT e.url, e."assetId", e."serviceId",
                       ROW_NUMBER() OVER (PARTITION BY e."assetId"
-                                         ORDER BY e.has_params DESC, e."createdAt" DESC, e.url) AS n
+                                         ORDER BY e.is_seed DESC, e.has_params DESC, e."createdAt" DESC, e.url) AS n
                  FROM one_per_endpoint e) ranked
         WHERE n <= $3`,
       [assetIds, assetServiceIds ?? [], URL_INPUTS_PER_HOST],

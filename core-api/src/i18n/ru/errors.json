@@ -280,5 +280,8 @@
   "workspaceIdRequired": "Требуется ID рабочего пространства",
   "workspaceMemberNotFound": "Участник рабочего пространства не найден",
   "workspaceNotFound": "Рабочее пространство не найдено",
-  "workspaceOwnerCannotModified": "Владельца рабочего пространства нельзя изменить"
+  "workspaceOwnerCannotModified": "Владельца рабочего пространства нельзя изменить",
+  "seedUrlsTargetType": "URL можно добавить только к цели типа домен или IP, а не {type} {value}",
+  "seedUrlOtherHost": "URL {invalid} не относится к {value} (только http/https на этом же хосте)",
+  "runNotFoundInWorkspace": "Запуск не найден в рабочем пространстве"
 }
