@@ -60,3 +60,30 @@ describe('parseTargetInput', () => {
     ]);
   });
 });
+
+describe('parseUrlTargets', () => {
+  it('turns URLs into domain and IP targets, one per host', async () => {
+    const { parseUrlTargets } = await import('./target-input');
+    const { targets, invalid } = parseUrlTargets(
+      'https://www.99.co/id/panduan/\nhttps://artikel.rumah123.com/\nhttp://203.0.113.7:8080/admin?id=1\nhttps://www.99.co/id/jual?q=',
+    );
+    expect(invalid).toEqual([]);
+    expect(targets).toEqual([
+      {
+        value: 'www.99.co',
+        type: 'DOMAIN',
+        seedUrls: ['https://www.99.co/id/panduan/', 'https://www.99.co/id/jual?q='],
+      },
+      { value: 'artikel.rumah123.com', type: 'DOMAIN' },
+      { value: '203.0.113.7', type: 'IP', seedUrls: ['http://203.0.113.7:8080/admin?id=1'] },
+    ]);
+  });
+
+  it('rejects entries that are not http(s) URLs', async () => {
+    const { parseUrlTargets } = await import('./target-input');
+    expect(parseUrlTargets('www.capitalproperti.co\nftp://a.test/x').invalid).toEqual([
+      'www.capitalproperti.co',
+      'ftp://a.test/x',
+    ]);
+  });
+});

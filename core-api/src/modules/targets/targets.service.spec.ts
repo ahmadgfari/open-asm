@@ -455,6 +455,37 @@ describe('TargetsService', () => {
         ).rejects.toThrow('only a domain or IP target');
       });
 
+      it('merges into an existing external target whatever case the driver gives the column', async () => {
+        // Postgres folds an unquoted alias to lower case: the raw row may
+        // carry `internalnetworkid`, not `internalNetworkId`.
+        const manager = createMockEntityManager({});
+        const qb = (manager.getRepository as jest.Mock)({ name: 'Target' })
+          .createQueryBuilder();
+        qb.getRawMany = jest
+          .fn()
+          .mockResolvedValueOnce([
+            { value: 'www.99.co', internalnetworkid: null },
+          ])
+          .mockResolvedValue([]);
+        runInTx(manager);
+        (mockTargetRepository.manager as any).query = jest
+          .fn()
+          .mockResolvedValueOnce([{ id: 'asset-9', seeds: null }])
+          .mockResolvedValue([]);
+
+        const result = await service.createMultipleTargets(
+          {
+            targets: [
+              { value: 'www.99.co', seedUrls: ['https://www.99.co/id/panduan/'] },
+            ],
+          },
+          workspaceId,
+          userContext,
+        );
+
+        expect(result.seeded).toEqual(['www.99.co']);
+      });
+
       it('adds the URLs to a target that already exists instead of failing', async () => {
         const manager = createMockEntityManager({
           existingTargets: ['api.example.com'],

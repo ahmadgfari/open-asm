@@ -16,7 +16,11 @@ import { useForm } from 'react-hook-form';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { GitOrgPicker } from './components/git-org-picker';
-import { parseTargetInput, splitTargetEntries } from './target-input';
+import {
+  parseTargetInput,
+  parseUrlTargets,
+  splitTargetEntries,
+} from './target-input';
 
 const domainRegex = /^(?!:\/\/)([a-zA-Z0-9-_]+\.)+[a-zA-Z]{2,}$/;
 // /24 (256 IPs) down to /32 — the widest range the API accepts.
@@ -27,6 +31,7 @@ const targetTypeColor: Record<string, string> = {
   DOMAIN: 'border-blue-500 text-blue-500',
   CIDR: 'border-green-500 text-green-500',
   IP: 'border-orange-500 text-orange-500',
+  URL: 'border-teal-500 text-teal-500',
   GIT_ORG: 'border-purple-500 text-purple-500',
 };
 
@@ -34,6 +39,7 @@ const targetTypeBg: Record<string, string> = {
   DOMAIN: 'bg-blue-500/10',
   CIDR: 'bg-green-500/10',
   IP: 'bg-orange-500/10',
+  URL: 'bg-teal-500/10',
   GIT_ORG: 'bg-purple-500/10',
 };
 
@@ -41,6 +47,7 @@ const targetTypeButton: Record<string, string> = {
   DOMAIN: 'bg-blue-500 hover:bg-blue-600 text-white',
   CIDR: 'bg-green-500 hover:bg-green-600 text-white',
   IP: 'bg-orange-500 hover:bg-orange-600 text-white',
+  URL: 'bg-teal-500 hover:bg-teal-600 text-white',
   GIT_ORG: 'bg-purple-500 hover:bg-purple-600 text-white',
 };
 
@@ -48,10 +55,12 @@ const textareaBorderColor: Record<string, string> = {
   DOMAIN: 'border-blue-500 focus-visible:ring-blue-500',
   CIDR: 'border-green-500 focus-visible:ring-green-500',
   IP: 'border-orange-500 focus-visible:ring-orange-500',
+  URL: 'border-teal-500 focus-visible:ring-teal-500',
   GIT_ORG: 'border-purple-500 focus-visible:ring-purple-500',
 };
 
-type TargetType = 'DOMAIN' | 'CIDR' | 'IP' | 'GIT_ORG';
+// URL is a form-only type: its entries become DOMAIN/IP targets with seed URLs.
+type TargetType = 'DOMAIN' | 'CIDR' | 'IP' | 'URL' | 'GIT_ORG';
 
 type FormValues = {
   value: string;
@@ -160,6 +169,13 @@ export default function StartDiscovery() {
   const navigate = useNavigate();
 
   const validateTargets = (input: string): string | true => {
+    if (targetType === 'URL') {
+      const { targets, invalid } = parseUrlTargets(input);
+      if (invalid.length > 0) {
+        return t('targets.start.invalidUrl', { target: invalid[0] });
+      }
+      return targets.length > 0 ? true : t('targets.start.urlRequired');
+    }
     if (targetType === 'CIDR') {
       return validateCidr(input);
     }
@@ -170,6 +186,13 @@ export default function StartDiscovery() {
   };
 
   function onSubmit(data: FormValues) {
+    if (targetType === 'URL') {
+      // Each host becomes a domain/IP target (or gets the URLs added when it
+      // already is one); its URLs ride along as seed URLs.
+      clearErrors('value');
+      submitTargets(parseUrlTargets(data.value).targets);
+      return;
+    }
     if (targetType === 'DOMAIN' || targetType === 'IP') {
       // One target per host; its URLs ride along as seed URLs.
       const { targets: parsed } = parseTargetInput(
@@ -273,7 +296,7 @@ export default function StartDiscovery() {
                 ? t('targets.start.gitOrgHint')
                 : t('targets.start.hint')}
             </p>
-            {(targetType === 'DOMAIN' || targetType === 'IP') && (
+            {targetType === 'URL' && (
               <p className="text-muted-foreground mt-1 text-sm">
                 {t('targets.start.urlHint')}
               </p>
@@ -309,6 +332,16 @@ export default function StartDiscovery() {
                   />
                   <span className={`${targetType === 'IP' ? 'font-bold' : 'font-normal'} ${targetTypeColor.IP}`}>
                     {t('targets.start.types.ip')}
+                  </span>
+                </Label>
+                <Label htmlFor="type-url" className="flex items-center gap-2 cursor-pointer">
+                  <RadioGroupItem
+                    value="URL"
+                    id="type-url"
+                    className={targetTypeColor.URL}
+                  />
+                  <span className={`${targetType === 'URL' ? 'font-bold' : 'font-normal'} ${targetTypeColor.URL}`}>
+                    {t('targets.start.types.url')}
                   </span>
                 </Label>
                 <Label htmlFor="type-cidr" className="flex items-center gap-2 cursor-pointer">
@@ -348,7 +381,9 @@ export default function StartDiscovery() {
                     ? t('targets.start.placeholder.domain')
                     : targetType === 'IP'
                       ? t('targets.start.placeholder.ip')
-                      : t('targets.start.placeholder.cidr')
+                      : targetType === 'URL'
+                        ? t('targets.start.placeholder.url')
+                        : t('targets.start.placeholder.cidr')
                 }
                 autoComplete="off"
                 {...register('value', {

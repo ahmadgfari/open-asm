@@ -584,7 +584,8 @@ export class TargetsService implements OnModuleInit {
           .andWhere('target.value IN (:...values)', { values: targetValues })
           .select([
             'target.value AS value',
-            'target.internalNetworkId AS internalNetworkId',
+            // Quoted: Postgres folds an unquoted alias to lower case.
+            'target.internalNetworkId AS "internalNetworkId"',
           ])
           .getRawMany<{ value: string; internalNetworkId: string | null }>();
 
@@ -593,7 +594,10 @@ export class TargetsService implements OnModuleInit {
           if (!existingTargetsMap.has(et.value)) {
             existingTargetsMap.set(et.value, new Set());
           }
-          existingTargetsMap.get(et.value)!.add(et.internalNetworkId);
+          // `?? null`: an external target must read as null whatever key
+          // the driver returned (an undefined here made "add URLs to an
+          // existing target" fail as a duplicate).
+          existingTargetsMap.get(et.value)!.add(et.internalNetworkId ?? null);
         });
 
         // Check for duplicates and throw error immediately if any found

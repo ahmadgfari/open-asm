@@ -86,3 +86,59 @@ export function parseTargetInput(
   }
   return { targets: [...byHost.values()], invalid };
 }
+
+const DOMAIN_PATTERN = /^(?!:\/\/)([a-zA-Z0-9-_]+\.)+[a-zA-Z]{2,}$/;
+const IP_PATTERN = /^(\d{1,3}\.){3}\d{1,3}$/;
+
+/**
+ * Parses the "URLs" box: every entry must be an http(s) URL. Each host
+ * becomes a DOMAIN or IP target (by its form) carrying its URLs as
+ * `seedUrls`; the API adds them to the target when it already exists.
+ */
+export function parseUrlTargets(input: string): {
+  targets: Array<ParsedTarget & { type: 'DOMAIN' | 'IP' }>;
+  invalid: string[];
+} {
+  const entries = splitTargetEntries(input);
+  const invalid = entries.filter((entry) => !/^https?:\/\//i.test(entry));
+  const urls = entries.filter((entry) => /^https?:\/\//i.test(entry)).join('\n');
+  const domains = parseTargetInput(urls, 'DOMAIN', DOMAIN_PATTERN);
+  const ips = parseTargetInput(urls, 'IP', IP_PATTERN);
+  // An entry is invalid only when neither a domain nor an IP host fits it.
+  const ipEntries = new Set(
+    ips.targets.flatMap((t) => [t.value, ...(t.seedUrls ?? [])]),
+  );
+  for (const entry of domains.invalid) {
+    const host = (() => {
+      try {
+        return new URL(entry).hostname;
+      } catch {
+        return '';
+      }
+    })();
+    if (!ipEntries.has(entry) && !ipEntries.has(host)) invalid.push(entry);
+  }
+  const byHost = new Map<string, ParsedTarget & { type: 'DOMAIN' | 'IP' }>();
+  // Keep the input order of hosts.
+  for (const entry of entries) {
+    let host: string;
+    try {
+      host = new URL(entry).hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (byHost.has(host)) continue;
+    const domain = domains.targets.find((t) => t.value === host);
+    const ip = ips.targets.find((t) => t.value === host);
+    if (domain) byHost.set(host, { ...domain, type: 'DOMAIN' });
+    else if (ip) byHost.set(host, { ...ip, type: 'IP' });
+  }
+  return {
+    targets: [...byHost.values()].map(({ value, type, seedUrls }) => ({
+      value,
+      type,
+      ...(seedUrls ? { seedUrls } : {}),
+    })),
+    invalid,
+  };
+}
