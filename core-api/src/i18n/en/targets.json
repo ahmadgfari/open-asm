@@ -274,5 +274,6 @@
   "start.scanName": "Scan name",
   "start.scanNamePlaceholder": "e.g. panduan-q4",
   "start.scanNameHint": "Each host becomes its own target named host#scan-name (e.g. www.99.co#panduan-q4). Search the targets list or runs by this name to follow the results.",
-  "start.scanNameRequired": "Please enter a scan name."
+  "start.scanNameRequired": "Please enter a scan name.",
+  "start.preview": "Will create (target → exact URLs scanned):"
 }

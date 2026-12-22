@@ -9,6 +9,7 @@ import { containsLikePattern } from '@/common/utils/like-pattern.util';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   Injectable,
+  Logger,
   OnModuleInit,
 } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
@@ -570,6 +571,11 @@ export class TargetsService implements OnModuleInit {
         );
       }
       target.seedUrls = valid;
+      // Exactly what was received, to trace a URL that looks changed later.
+      Logger.log(
+        `seed urls for ${target.value}: ${valid.join(' ')}`,
+        TargetsService.name,
+      );
     }
     const seedsByValue = new Map(
       targets

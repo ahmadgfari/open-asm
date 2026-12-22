@@ -264,5 +264,6 @@
   "start.scanName": "Tên lần quét",
   "start.scanNamePlaceholder": "vd. panduan-q4",
   "start.scanNameHint": "Mỗi máy chủ trở thành một mục tiêu riêng tên host#tên-quét (vd. www.99.co#panduan-q4). Tìm theo tên này trong danh sách mục tiêu hoặc lần chạy để theo dõi kết quả.",
-  "start.scanNameRequired": "Vui lòng nhập tên lần quét."
+  "start.scanNameRequired": "Vui lòng nhập tên lần quét.",
+  "start.preview": "Sẽ tạo (mục tiêu → URL chính xác được quét):"
 }

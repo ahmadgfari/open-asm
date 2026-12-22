@@ -167,7 +167,16 @@ export default function StartDiscovery() {
     getValues,
     setError,
     clearErrors,
+    watch,
   } = useForm<FormValues>();
+  // URL type: exactly what will be sent, shown before submitting.
+  const urlPreview =
+    targetType === 'URL'
+      ? parseUrlTargets(watch('value') ?? '').targets.map((target) => ({
+          ...target,
+          value: `${target.value}#${toScanName(watch('scanName') ?? '') || '…'}`,
+        }))
+      : [];
   const queryClient = useQueryClient();
   const { mutate, isPending } = useTargetsControllerCreateMultipleTargets();
   const navigate = useNavigate();
@@ -451,6 +460,20 @@ export default function StartDiscovery() {
                 </span>
               )}
             </div>
+            {urlPreview.length > 0 && (
+              <div className="space-y-1 rounded-md border bg-background/60 p-3 text-sm">
+                <p className="font-medium">{t('targets.start.preview')}</p>
+                {urlPreview.map((target) => (
+                  <div key={target.value} className="break-all">
+                    <span className="font-mono">{target.value}</span>
+                    {' → '}
+                    <span className="font-mono text-muted-foreground">
+                      {(target.seedUrls ?? []).join(', ')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
             {targetType === 'URL' && (
               <div className="space-y-2">
                 <Label htmlFor="scan-name">{t('targets.start.scanName')}</Label>

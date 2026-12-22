@@ -274,5 +274,6 @@
   "start.scanName": "Nombre del escaneo",
   "start.scanNamePlaceholder": "p. ej. panduan-q4",
   "start.scanNameHint": "Cada host se convierte en un objetivo propio llamado host#nombre (p. ej. www.99.co#panduan-q4). Busca este nombre en la lista de objetivos o en las ejecuciones para seguir los resultados.",
-  "start.scanNameRequired": "Introduce un nombre de escaneo."
+  "start.scanNameRequired": "Introduce un nombre de escaneo.",
+  "start.preview": "Se creará (objetivo → URL exactas que se escanean):"
 }

@@ -264,5 +264,6 @@
   "start.scanName": "스캔 이름",
   "start.scanNamePlaceholder": "예: panduan-q4",
   "start.scanNameHint": "각 호스트는 host#스캔이름(예: www.99.co#panduan-q4)이라는 별도 대상이 됩니다. 결과를 확인하려면 대상 목록이나 실행에서 이 이름으로 검색하세요.",
-  "start.scanNameRequired": "스캔 이름을 입력하세요."
+  "start.scanNameRequired": "스캔 이름을 입력하세요.",
+  "start.preview": "생성 예정(대상 → 스캔할 정확한 URL):"
 }

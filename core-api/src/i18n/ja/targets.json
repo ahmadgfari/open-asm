@@ -264,5 +264,6 @@
   "start.scanName": "スキャン名",
   "start.scanNamePlaceholder": "例: panduan-q4",
   "start.scanNameHint": "各ホストは host#スキャン名（例: www.99.co#panduan-q4）という独立したターゲットになります。結果を追うには、ターゲット一覧や実行をこの名前で検索してください。",
-  "start.scanNameRequired": "スキャン名を入力してください。"
+  "start.scanNameRequired": "スキャン名を入力してください。",
+  "start.preview": "作成内容（ターゲット → スキャンする URL）:"
 }

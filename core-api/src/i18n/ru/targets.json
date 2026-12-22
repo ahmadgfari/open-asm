@@ -294,5 +294,6 @@
   "start.scanName": "Название сканирования",
   "start.scanNamePlaceholder": "напр. panduan-q4",
   "start.scanNameHint": "Каждый хост становится отдельной целью с именем host#название (напр. www.99.co#panduan-q4). Ищите это название в списке целей или запусков, чтобы следить за результатами.",
-  "start.scanNameRequired": "Введите название сканирования."
+  "start.scanNameRequired": "Введите название сканирования.",
+  "start.preview": "Будет создано (цель → сканируемые URL):"
 }

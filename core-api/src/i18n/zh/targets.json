@@ -264,5 +264,6 @@
   "start.scanName": "扫描名称",
   "start.scanNamePlaceholder": "例如 panduan-q4",
   "start.scanNameHint": "每个主机都会成为名为 host#扫描名称（例如 www.99.co#panduan-q4）的独立目标。在目标列表或运行记录中搜索此名称即可跟踪结果。",
-  "start.scanNameRequired": "请输入扫描名称。"
+  "start.scanNameRequired": "请输入扫描名称。",
+  "start.preview": "将创建（目标 → 扫描的确切 URL）："
 }
