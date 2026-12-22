@@ -90,7 +90,8 @@ describe('parseUrlTargets', () => {
         type: 'DOMAIN',
         seedUrls: ['https://www.99.co/id/panduan/', 'https://www.99.co/id/jual?q='],
       },
-      { value: 'artikel.rumah123.com', type: 'DOMAIN' },
+      // A site root is still a URL to scan in the URLs box
+      { value: 'artikel.rumah123.com', type: 'DOMAIN', seedUrls: ['https://artikel.rumah123.com/'] },
       { value: '203.0.113.7', type: 'IP', seedUrls: ['http://203.0.113.7:8080/admin?id=1'] },
     ]);
   });

@@ -140,12 +140,22 @@ export function parseUrlTargets(input: string): {
     if (domain) byHost.set(host, { ...domain, type: 'DOMAIN' });
     else if (ip) byHost.set(host, { ...ip, type: 'IP' });
   }
+  // In the URLs box every line is a URL to scan, a site root included
+  // (the domain box treats `https://host/` as just the host).
+  const rootUrls = new Map<string, string>();
+  for (const entry of entries) {
+    try {
+      const host = new URL(entry).hostname.toLowerCase();
+      if (!rootUrls.has(host)) rootUrls.set(host, entry);
+    } catch {
+      // invalid entries are reported above
+    }
+  }
   return {
-    targets: [...byHost.values()].map(({ value, type, seedUrls }) => ({
-      value,
-      type,
-      ...(seedUrls ? { seedUrls } : {}),
-    })),
+    targets: [...byHost.values()].map(({ value, type, seedUrls }) => {
+      const seeds = seedUrls ?? (rootUrls.has(value) ? [rootUrls.get(value)!] : []);
+      return { value, type, ...(seeds.length > 0 ? { seedUrls: seeds } : {}) };
+    }),
     invalid,
   };
 }
