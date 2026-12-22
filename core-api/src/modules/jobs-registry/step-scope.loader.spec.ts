@@ -1,6 +1,12 @@
 import { DataKind, TargetType } from '@/common/enums/enum';
 import type { DataSource } from 'typeorm';
-import { StepScopeLoader, URL_INPUTS_PER_HOST } from './step-scope.loader';
+import {
+  STATIC_URL_PATTERN,
+  StepScopeLoader,
+  URL_INPUTS_PER_HOST,
+} from './step-scope.loader';
+
+const STATIC_URL_PATTERN_TEST = STATIC_URL_PATTERN;
 
 /** A chainable query builder whose getMany resolves `rows`. */
 const queryBuilder = (rows: unknown[]) => {
@@ -109,7 +115,7 @@ describe('StepScopeLoader', () => {
     });
   });
 
-  it('caps the URLs per host, newest first', async () => {
+  it('caps the URLs per host, parameterised endpoints first, one per endpoint, no static files', async () => {
     query.mockResolvedValueOnce([
       { url: 'https://app.example.com:8443/login', assetId: 'a-app', serviceId: 's-8443' },
     ]);
@@ -119,8 +125,13 @@ describe('StepScopeLoader', () => {
     });
 
     const [sql, params] = query.mock.calls[0];
-    expect(sql).toContain('PARTITION BY s."assetId"');
-    expect(sql).toContain('ORDER BY du."createdAt" DESC');
+    expect(sql).toContain('PARTITION BY e."assetId"');
+    // A URL tool (Arjun, nuclei DAST) gains nothing from images or scripts
+    expect(sql).toContain(`!~* '${STATIC_URL_PATTERN_TEST}'`);
+    // One URL per endpoint: same path and same parameter names
+    expect(sql).toContain('DISTINCT ON (s."assetId", e.endpoint)');
+    // Parameterised URLs first (what a fuzzer can inject into), then newest
+    expect(sql).toContain('ORDER BY e.has_params DESC, e."createdAt" DESC');
     expect(params).toEqual([['a-app'], [], URL_INPUTS_PER_HOST]);
     expect(scope.urls?.get('a-app')).toHaveLength(1);
     // The service the URL was found on is loaded for the job to point at.

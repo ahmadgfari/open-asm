@@ -11,11 +11,18 @@ import {
 } from './step-inputs';
 
 /**
- * Most URLs one host hands a step that takes `url`, newest first. A first
- * URL discovery stores thousands per host; a tool run once per URL has to
- * stop somewhere.
+ * Most URLs one host hands a step that takes `url`. A first URL discovery
+ * stores thousands per host; a tool run once per URL has to stop somewhere.
  */
 export const URL_INPUTS_PER_HOST = 50;
+
+/**
+ * Paths of static files (case-insensitive, query/fragment already removed).
+ * A URL tool (Arjun, nuclei DAST) finds nothing to inject into an image or a
+ * script, so they never take a slot of the cap.
+ */
+export const STATIC_URL_PATTERN =
+  '\\.(png|jpe?g|gif|svg|ico|webp|bmp|css|js|mjs|map|woff2?|ttf|eot|otf|mp4|webm|mp3|wav|pdf|zip|gz)$';
 
 /** Which assets a step runs on. Empty lists mean "no filter". */
 export interface StepScopeFilter {
@@ -170,20 +177,48 @@ export class StepScopeLoader {
     );
   }
 
+  /**
+   * The URLs a `url` step takes, per host: static files dropped, one URL per
+   * endpoint (same path, same parameter names), endpoints with query
+   * parameters first, then newest, capped at URL_INPUTS_PER_HOST. Fifty
+   * thumbnails of one gallery used to fill the cap; now the cap holds what a
+   * fuzzer or parameter finder can actually work on.
+   */
   private async loadUrls(
     assetIds: string[],
     assetServiceIds: string[] | undefined,
   ): Promise<ScopeUrl[]> {
     return this.dataSource.query(
-      `SELECT url, "assetId", "serviceId"
-         FROM (SELECT du.url, s."assetId", s.id AS "serviceId",
-                      ROW_NUMBER() OVER (PARTITION BY s."assetId"
-                                         ORDER BY du."createdAt" DESC, du.url) AS n
-                 FROM discovered_urls du
-                 JOIN asset_services s ON s.id = du."assetServiceId"
-                WHERE s."assetId"::text = ANY($1::text[])
-                  AND (cardinality($2::text[]) = 0 OR s.id::text = ANY($2::text[]))
-              ) ranked
+      `WITH e AS (
+         SELECT du.url, du."createdAt", du."assetServiceId",
+                lower(split_part(split_part(du.url, '#', 1), '?', 1)) AS path,
+                split_part(split_part(du.url, '#', 1), '?', 2) AS query
+           FROM discovered_urls du
+       ),
+       keyed AS (
+         SELECT e.*,
+                e.query <> '' AS has_params,
+                e.path || '?' || COALESCE((
+                  SELECT string_agg(DISTINCT split_part(p, '=', 1), '&')
+                    FROM unnest(string_to_array(e.query, '&')) AS p
+                ), '') AS endpoint
+           FROM e
+          WHERE e.path !~* '${STATIC_URL_PATTERN}'
+       ),
+       one_per_endpoint AS (
+         SELECT DISTINCT ON (s."assetId", e.endpoint)
+                e.url, e.has_params, e."createdAt", s."assetId", s.id AS "serviceId"
+           FROM keyed e
+           JOIN asset_services s ON s.id = e."assetServiceId"
+          WHERE s."assetId"::text = ANY($1::text[])
+            AND (cardinality($2::text[]) = 0 OR s.id::text = ANY($2::text[]))
+          ORDER BY s."assetId", e.endpoint, e."createdAt" DESC
+       )
+       SELECT url, "assetId", "serviceId"
+         FROM (SELECT e.url, e."assetId", e."serviceId",
+                      ROW_NUMBER() OVER (PARTITION BY e."assetId"
+                                         ORDER BY e.has_params DESC, e."createdAt" DESC, e.url) AS n
+                 FROM one_per_endpoint e) ranked
         WHERE n <= $3`,
       [assetIds, assetServiceIds ?? [], URL_INPUTS_PER_HOST],
     );
