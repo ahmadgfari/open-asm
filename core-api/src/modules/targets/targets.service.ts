@@ -53,7 +53,12 @@ import { STALE_DAYS } from './target-overview.service';
 import { TargetSourceDto, toTargetSourceDto } from './target-source.dto';
 import { InvalidInputError, NotFoundError } from '@/common/errors/domain.errors';
 import { materializeSeedUrls } from '../data-adapter/seed-urls.materialize';
-import { normalizeSeedUrls } from './seed-urls';
+import {
+  isIsolatedUrlTarget,
+  normalizeSeedUrls,
+  SCAN_NAME_REGEX,
+  splitIsolatedTarget,
+} from './seed-urls';
 
 /** Rows per INSERT — 4 bind params each, well under PostgreSQL's 65535 limit. */
 export const ASSET_INSERT_CHUNK = 1000;
@@ -175,11 +180,13 @@ export class TargetsService implements OnModuleInit {
     // so the matching workflow runs — it used to be hard-coded to `domain`,
     // which ran domain discovery on IP and CIDR targets. The run type rides
     // along so TriggerWorkflowService records a scheduled run as scheduled.
-    this.eventEmitter.emit(
-      `target.${target.type.toLowerCase()}.re-scan`,
-      target,
-      { jobRunType },
-    );
+    // An isolated URL target (`host#name`) re-runs the URL scan.
+    const triggerType = isIsolatedUrlTarget(target.value)
+      ? 'url'
+      : target.type.toLowerCase();
+    this.eventEmitter.emit(`target.${triggerType}.re-scan`, target, {
+      jobRunType,
+    });
 
     return {
       message: 'Scan started',
@@ -503,11 +510,37 @@ export class TargetsService implements OnModuleInit {
       }
     }
 
+    // Isolated URL targets (`<host>#<name>`, see seed-urls.ts): lower-case,
+    // a valid scan name, and URLs to scan. Validated below by their host.
+    for (const target of targets) {
+      const type = target.type || TargetType.DOMAIN;
+      if (
+        (type !== TargetType.DOMAIN && type !== TargetType.IP) ||
+        !isIsolatedUrlTarget(target.value)
+      ) {
+        continue;
+      }
+      target.value = target.value.trim().toLowerCase();
+      const { name } = splitIsolatedTarget(target.value);
+      if (!name || !SCAN_NAME_REGEX.test(name)) {
+        throw new InvalidInputError(
+          `Invalid scan name "${name}": use 1-64 lowercase letters, digits, dot, dash or underscore`,
+        );
+      }
+      if (!target.seedUrls || target.seedUrls.length === 0) {
+        throw new InvalidInputError(
+          `URL scan target ${target.value} needs at least one URL`,
+        );
+      }
+    }
+
     // Validate all targets before processing
     for (const target of targets) {
       const type = target.type || TargetType.DOMAIN;
       this.validateTargetValue(
-        target.value,
+        type === TargetType.GIT_ORG
+          ? target.value
+          : splitIsolatedTarget(target.value).host,
         type,
         !!internalNetworkId,
         trustedCidrSource,
@@ -527,7 +560,10 @@ export class TargetsService implements OnModuleInit {
           `URLs can be added to only a domain or IP target, not ${type} ${target.value}`,
         );
       }
-      const { valid, invalid } = normalizeSeedUrls(target.seedUrls, target.value);
+      const { valid, invalid } = normalizeSeedUrls(
+        target.seedUrls,
+        splitIsolatedTarget(target.value).host,
+      );
       if (invalid.length > 0) {
         throw new InvalidInputError(
           `URL ${invalid[0]} does not belong to ${target.value} (http/https on that exact host)`,
@@ -727,7 +763,8 @@ export class TargetsService implements OnModuleInit {
             assetValues.push({
               id: randomUUID(),
               target: { id: target.id },
-              value: target.value,
+              // An isolated URL target scans its host (`host#name` → host)
+              value: splitIsolatedTarget(target.value).host,
               isPrimary: true,
               ...(seedUrls ? { metadata: { seedUrls } } : {}),
             });
@@ -737,7 +774,8 @@ export class TargetsService implements OnModuleInit {
             assetValues.push({
               id: randomUUID(),
               target: { id: target.id },
-              value: target.value,
+              // An isolated URL target scans its host (`host#name` → host)
+              value: splitIsolatedTarget(target.value).host,
               isPrimary: true,
               ...(seedUrls ? { metadata: { seedUrls } } : {}),
             });
@@ -777,7 +815,12 @@ export class TargetsService implements OnModuleInit {
 
     // Emit events and update scan schedules for all created targets (outside transaction)
     for (const target of result.created) {
-      const typeToEvent = target.type.toLocaleLowerCase(); // e.g. DOMAIN -> domain, CIDR -> cidr
+      // e.g. DOMAIN -> domain, CIDR -> cidr; an isolated URL target runs the
+      // URL scan instead of discovery (`target.url.create`)
+      const typeToEvent =
+        target.type !== TargetType.GIT_ORG && isIsolatedUrlTarget(target.value)
+          ? 'url'
+          : target.type.toLocaleLowerCase();
       this.eventEmitter.emit(`target.${typeToEvent}.create`, target);
     }
 
@@ -816,9 +859,9 @@ export class TargetsService implements OnModuleInit {
   ): Promise<string[]> {
     const seeded: string[] = [];
     for (const target of merges) {
-      const rows: Array<{ id: string; seeds: unknown }> =
+      const rows: Array<{ id: string; seeds: unknown; targetId: string }> =
         await this.repo.manager.query(
-          `SELECT a.id, a.metadata->'seedUrls' AS seeds
+          `SELECT a.id, a.metadata->'seedUrls' AS seeds, t.id AS "targetId"
              FROM assets a
              JOIN targets t ON t.id = a."targetId"
             WHERE t."workspaceId" = $1 AND t.value = $2
@@ -833,7 +876,7 @@ export class TargetsService implements OnModuleInit {
         : [];
       const merged = normalizeSeedUrls(
         [...existing, ...(target.seedUrls ?? [])],
-        target.value,
+        splitIsolatedTarget(target.value).host,
       ).valid;
       await this.repo.manager.query(
         `UPDATE assets
@@ -843,6 +886,15 @@ export class TargetsService implements OnModuleInit {
       );
       await materializeSeedUrls(this.repo.manager, [asset.id]);
       seeded.push(target.value);
+      // An isolated URL target exists to scan its URLs: new URLs re-run it.
+      if (isIsolatedUrlTarget(target.value) && asset.targetId) {
+        const existingTarget = await this.repo.findOne({
+          where: { id: asset.targetId, workspaceId },
+        });
+        if (existingTarget) {
+          this.eventEmitter.emit('target.url.re-scan', existingTarget);
+        }
+      }
     }
     return seeded;
   }

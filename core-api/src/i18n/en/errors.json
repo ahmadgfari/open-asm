@@ -283,5 +283,7 @@
   "workspaceOwnerCannotModified": "The workspace owner cannot be modified",
   "seedUrlsTargetType": "URLs can be added to only a domain or IP target, not {type} {value}",
   "seedUrlOtherHost": "URL {invalid} does not belong to {value} (http/https on that exact host)",
-  "runNotFoundInWorkspace": "Run not found in workspace"
+  "runNotFoundInWorkspace": "Run not found in workspace",
+  "invalidScanName": "Invalid scan name \"{name}\": use 1-64 lowercase letters, digits, dot, dash or underscore",
+  "urlScanTargetNeedsUrl": "URL scan target {value} needs at least one URL"
 }

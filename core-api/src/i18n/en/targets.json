@@ -74,7 +74,7 @@
   "start.description": "Add a target and scan it to discover its assets",
   "start.gitOrgHint": "Pick GitHub organizations or GitLab groups; their repositories are synced and scanned.",
   "start.hint": "Enter one or more targets to scan, separated by commas or new lines.",
-  "start.urlHint": "Enter full URLs, one per line. Each URL's host becomes a target (or the URLs are added to it when it already is one), and those exact URLs are tested by URL steps such as Parameter Discovery and nuclei DAST fuzzing.",
+  "start.urlHint": "Enter full URLs, one per line. Each host becomes a separate target that only scans that host (no subdomain discovery) and automatically runs the URL deep scan: your exact URLs are fuzzed for SSRF, injection and more, plus nuclei and an OWASP ZAP active scan. This sends attack traffic: only add hosts you are authorized to test.",
   "start.types.domain": "Root domain",
   "start.types.ip": "IP address",
   "start.types.url": "URLs",
@@ -270,5 +270,9 @@
   "run.cancelDescription": "Jobs that have not finished are cancelled and the workflow starts no further steps.",
   "run.jobsFinished": "{percent}% of jobs finished",
   "run.jobs": "{done}/{total} jobs",
-  "run.failed": "· {count} failed"
+  "run.failed": "· {count} failed",
+  "start.scanName": "Scan name",
+  "start.scanNamePlaceholder": "e.g. panduan-q4",
+  "start.scanNameHint": "Each host becomes its own target named host#scan-name (e.g. www.99.co#panduan-q4). Search the targets list or runs by this name to follow the results.",
+  "start.scanNameRequired": "Please enter a scan name."
 }

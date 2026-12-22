@@ -23,14 +23,30 @@ describe('parseTargetInput', () => {
     ]);
   });
 
+  it('splits a comma-separated line of URLs and hosts', () => {
+    const { targets, invalid } = parseTargetInput(
+      'https://www.99.co/id/panduan/,www.capitalproperti.co,www.investasicerdasbri.com,https://www.rumah123.com/panduan-properti/,https://artikel.rumah123.com/',
+      'DOMAIN',
+      domain,
+    );
+    expect(invalid).toEqual([]);
+    expect(targets).toEqual([
+      { value: 'www.99.co', seedUrls: ['https://www.99.co/id/panduan/'] },
+      { value: 'www.capitalproperti.co' },
+      { value: 'www.investasicerdasbri.com' },
+      { value: 'www.rumah123.com', seedUrls: ['https://www.rumah123.com/panduan-properti/'] },
+      { value: 'artikel.rumah123.com' },
+    ]);
+  });
+
   it('does not split a URL on the commas of its query', () => {
     const { targets } = parseTargetInput(
-      'https://a.example.com/s?ids=1,2,3',
+      'https://a.example.com/s?ids=1,2,3&v=1,2.5',
       'DOMAIN',
       domain,
     );
     expect(targets).toEqual([
-      { value: 'a.example.com', seedUrls: ['https://a.example.com/s?ids=1,2,3'] },
+      { value: 'a.example.com', seedUrls: ['https://a.example.com/s?ids=1,2,3&v=1,2.5'] },
     ]);
   });
 
@@ -85,5 +101,15 @@ describe('parseUrlTargets', () => {
       'www.capitalproperti.co',
       'ftp://a.test/x',
     ]);
+  });
+});
+
+describe('toScanName', () => {
+  it('turns a label into a scan name', async () => {
+    const { toScanName } = await import('./target-input');
+    expect(toScanName('  Panduan Pages Q4! ')).toBe('panduan-pages-q4');
+    expect(toScanName('a__b..c')).toBe('a__b..c');
+    expect(toScanName('!!!')).toBe('');
+    expect(toScanName('x'.repeat(80))).toHaveLength(64);
   });
 });

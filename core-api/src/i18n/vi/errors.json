@@ -283,5 +283,7 @@
   "workspaceOwnerCannotModified": "Không thể thay đổi chủ sở hữu workspace",
   "seedUrlsTargetType": "Chỉ có thể thêm URL vào mục tiêu tên miền hoặc IP, không phải {type} {value}",
   "seedUrlOtherHost": "URL {invalid} không thuộc về {value} (chỉ http/https trên đúng máy chủ đó)",
-  "runNotFoundInWorkspace": "Không tìm thấy lần chạy trong không gian làm việc"
+  "runNotFoundInWorkspace": "Không tìm thấy lần chạy trong không gian làm việc",
+  "invalidScanName": "Tên lần quét \"{name}\" không hợp lệ: dùng 1-64 chữ thường, chữ số, dấu chấm, gạch ngang hoặc gạch dưới",
+  "urlScanTargetNeedsUrl": "Mục tiêu quét URL {value} cần ít nhất một URL"
 }

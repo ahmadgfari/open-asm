@@ -41,7 +41,9 @@ export function normalizeSeedUrls(
       parsed.username ||
       parsed.password ||
       parsed.hostname.toLowerCase() !== wanted ||
-      url.length > MAX_SEED_URL_LENGTH
+      url.length > MAX_SEED_URL_LENGTH ||
+      // Several entries pasted as one ("https://a/x,b.com,https://c/y")
+      /,\s*([a-z][a-z0-9+.-]*:\/\/|[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}([/:?#,]|$))/i.test(url)
     ) {
       invalid.push(url);
       continue;
@@ -56,4 +58,28 @@ export function normalizeSeedUrls(
     if (valid.length < MAX_SEED_URLS_PER_TARGET) valid.push(url);
   }
   return { valid, invalid };
+}
+
+/**
+ * An isolated URL target: `<host>#<name>` (e.g. `www.99.co#panduan`). It
+ * scans only that host for the user's URLs, under its own name, with the URL
+ * scan workflow (`target.url.*` events) instead of domain discovery. Same
+ * `#name` convention as named Git organization targets.
+ */
+export const SCAN_NAME_REGEX = /^[a-z0-9_.-]{1,64}$/;
+
+/** `www.99.co#panduan` → { host: 'www.99.co', name: 'panduan' }. */
+export function splitIsolatedTarget(value: string): {
+  host: string;
+  name: string | null;
+} {
+  const i = value.indexOf('#');
+  return i < 0
+    ? { host: value, name: null }
+    : { host: value.slice(0, i), name: value.slice(i + 1) };
+}
+
+/** True for an isolated URL target value (`<host>#<name>`). */
+export function isIsolatedUrlTarget(value: string): boolean {
+  return value.includes('#');
 }

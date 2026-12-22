@@ -163,6 +163,17 @@ describe('TargetsService', () => {
       );
     });
 
+    it('re-scans an isolated URL target with the URL scan, not domain discovery', async () => {
+      const isolated = target({ type: TargetType.DOMAIN, value: 'www.99.co#panduan' });
+      mockTargetRepository.findOne = jest.fn().mockResolvedValue(isolated);
+
+      await service.reScan(targetId, 'workspace-uuid');
+
+      expect(mockEventEmitter.emit).toHaveBeenCalledWith('target.url.re-scan', isolated, {
+        jobRunType: JobRunType.MANUAL,
+      });
+    });
+
     it('emits the re-scan trigger of the target type (IP runs IP discovery, not domain discovery)', async () => {
       const ip = target({ type: TargetType.IP, value: '203.0.113.10', reScanCount: 2 });
       mockTargetRepository.findOne = jest.fn().mockResolvedValue(ip);
@@ -421,6 +432,87 @@ describe('TargetsService', () => {
           isPrimary: true,
           metadata: { seedUrls: ['https://api.example.com/fetch?url='] },
         });
+      });
+
+      it('creates an isolated URL target: host asset, seeds, URL scan trigger', async () => {
+        const created = [
+          { id: randomUUID(), value: 'www.99.co#panduan', type: TargetType.DOMAIN, workspaceId },
+        ] as unknown as Target[];
+        const manager = createMockEntityManager({ createdTargets: created });
+        runInTx(manager);
+
+        await service.createMultipleTargets(
+          {
+            targets: [
+              {
+                value: 'WWW.99.co#Panduan',
+                seedUrls: ['https://www.99.co/id/panduan/'],
+              },
+            ],
+          },
+          workspaceId,
+          userContext,
+        );
+
+        const values = (manager as any).createQueryBuilder().values.mock.calls;
+        // stored lower-case
+        expect(values[0][0][0]).toMatchObject({ value: 'www.99.co#panduan' });
+        // the asset is the host itself, so tools scan www.99.co
+        expect(values[1][0][0]).toMatchObject({
+          value: 'www.99.co',
+          isPrimary: true,
+          metadata: { seedUrls: ['https://www.99.co/id/panduan/'] },
+        });
+        expect(mockEventEmitter.emit).toHaveBeenCalledWith('target.url.create', created[0]);
+        expect(mockEventEmitter.emit).not.toHaveBeenCalledWith('target.domain.create', expect.anything());
+      });
+
+      it('requires URLs on an isolated URL target', async () => {
+        await expect(
+          service.createMultipleTargets(
+            { targets: [{ value: 'www.99.co#panduan' }] },
+            workspaceId,
+            userContext,
+          ),
+        ).rejects.toThrow('needs at least one URL');
+      });
+
+      it('rejects a bad scan name', async () => {
+        await expect(
+          service.createMultipleTargets(
+            {
+              targets: [
+                { value: 'www.99.co#bad name!', seedUrls: ['https://www.99.co/x'] },
+              ],
+            },
+            workspaceId,
+            userContext,
+          ),
+        ).rejects.toThrow('Invalid scan name');
+      });
+
+      it('re-runs the URL scan when URLs are added to an existing isolated target', async () => {
+        const manager = createMockEntityManager({ existingTargets: ['www.99.co#panduan'] });
+        runInTx(manager);
+        const existing = { id: 't-iso', value: 'www.99.co#panduan', type: TargetType.DOMAIN, workspaceId };
+        (mockTargetRepository.manager as any).query = jest
+          .fn()
+          .mockResolvedValueOnce([{ id: 'asset-iso', seeds: [], targetId: 't-iso' }])
+          .mockResolvedValue([]);
+        mockTargetRepository.findOne = jest.fn().mockResolvedValue(existing);
+
+        const result = await service.createMultipleTargets(
+          {
+            targets: [
+              { value: 'www.99.co#panduan', seedUrls: ['https://www.99.co/id/jual?q='] },
+            ],
+          },
+          workspaceId,
+          userContext,
+        );
+
+        expect(result.seeded).toEqual(['www.99.co#panduan']);
+        expect(mockEventEmitter.emit).toHaveBeenCalledWith('target.url.re-scan', existing);
       });
 
       it('rejects a URL of another host', async () => {

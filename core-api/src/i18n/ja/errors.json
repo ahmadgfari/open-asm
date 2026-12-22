@@ -283,5 +283,7 @@
   "workspaceOwnerCannotModified": "ワークスペースのオーナーは変更できません",
   "seedUrlsTargetType": "URL を追加できるのはドメインまたは IP のターゲットのみです（{type} {value} は不可）",
   "seedUrlOtherHost": "URL {invalid} は {value} のものではありません（同じホストの http/https のみ）",
-  "runNotFoundInWorkspace": "ワークスペースに実行が見つかりません"
+  "runNotFoundInWorkspace": "ワークスペースに実行が見つかりません",
+  "invalidScanName": "スキャン名 \"{name}\" が無効です。小文字、数字、ドット、ハイフン、アンダースコアを 1〜64 文字で使用してください",
+  "urlScanTargetNeedsUrl": "URL スキャンのターゲット {value} には 1 つ以上の URL が必要です"
 }

@@ -74,7 +74,7 @@
   "start.description": "Añade un objetivo y escanéalo para descubrir sus activos",
   "start.gitOrgHint": "Elige organizaciones de GitHub o grupos de GitLab; sus repositorios se sincronizan y escanean.",
   "start.hint": "Introduce uno o varios objetivos para escanear, separados por comas o saltos de línea.",
-  "start.urlHint": "Introduce URL completas, una por línea. El host de cada URL se convierte en un objetivo (o las URL se añaden a él si ya existe) y esas URL exactas se prueban en los pasos de URL, como el descubrimiento de parámetros y el fuzzing DAST de nuclei.",
+  "start.urlHint": "Introduce URL completas, una por línea. Cada host se convierte en un objetivo aparte que solo escanea ese host (sin descubrir subdominios) y ejecuta automáticamente el escaneo profundo de URL: tus URL exactas se someten a fuzzing de SSRF, inyección y más, además de nuclei y un escaneo activo de OWASP ZAP. Esto envía tráfico de ataque: añade solo hosts que tengas autorización para probar.",
   "start.types.domain": "Dominio raíz",
   "start.types.ip": "Dirección IP",
   "start.types.url": "URL",
@@ -270,5 +270,9 @@
   "run.cancelDescription": "Los trabajos sin terminar se cancelan y el flujo de trabajo no inicia más pasos.",
   "run.jobsFinished": "{percent}% de los trabajos terminados",
   "run.jobs": "{done}/{total} trabajos",
-  "run.failed": "· {count} con errores"
+  "run.failed": "· {count} con errores",
+  "start.scanName": "Nombre del escaneo",
+  "start.scanNamePlaceholder": "p. ej. panduan-q4",
+  "start.scanNameHint": "Cada host se convierte en un objetivo propio llamado host#nombre (p. ej. www.99.co#panduan-q4). Busca este nombre en la lista de objetivos o en las ejecuciones para seguir los resultados.",
+  "start.scanNameRequired": "Introduce un nombre de escaneo."
 }

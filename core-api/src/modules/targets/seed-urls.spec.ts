@@ -32,6 +32,15 @@ describe('normalizeSeedUrls', () => {
     expect(invalid).toHaveLength(5);
   });
 
+  it('rejects several URLs glued together with commas', () => {
+    const { valid, invalid } = normalizeSeedUrls(
+      ['https://www.99.co/id/panduan/,www.capitalproperti.co,https://www.rumah123.com/x'],
+      'www.99.co',
+    );
+    expect(valid).toEqual([]);
+    expect(invalid).toHaveLength(1);
+  });
+
   it('matches an IP target by its address', () => {
     expect(normalizeSeedUrls(['http://203.0.113.7/admin?id=1'], '203.0.113.7').valid).toEqual([
       'http://203.0.113.7/admin?id=1',

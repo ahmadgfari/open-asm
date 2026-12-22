@@ -283,5 +283,7 @@
   "workspaceOwnerCannotModified": "El propietario del workspace no se puede modificar",
   "seedUrlsTargetType": "Solo se pueden añadir URL a un objetivo de dominio o IP, no a {type} {value}",
   "seedUrlOtherHost": "La URL {invalid} no pertenece a {value} (http/https en ese mismo host)",
-  "runNotFoundInWorkspace": "Ejecución no encontrada en el espacio de trabajo"
+  "runNotFoundInWorkspace": "Ejecución no encontrada en el espacio de trabajo",
+  "invalidScanName": "Nombre de escaneo no válido \"{name}\": usa de 1 a 64 letras minúsculas, dígitos, punto, guion o guion bajo",
+  "urlScanTargetNeedsUrl": "El objetivo de escaneo de URL {value} necesita al menos una URL"
 }

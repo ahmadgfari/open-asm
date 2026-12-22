@@ -71,7 +71,7 @@
   "start.description": "Thêm mục tiêu và quét để khám phá tài sản của nó",
   "start.gitOrgHint": "Chọn tổ chức GitHub hoặc nhóm GitLab; các kho mã của chúng sẽ được đồng bộ và quét.",
   "start.hint": "Nhập một hoặc nhiều mục tiêu để quét, phân tách bằng dấu phẩy hoặc xuống dòng.",
-  "start.urlHint": "Nhập URL đầy đủ, mỗi dòng một URL. Máy chủ của mỗi URL trở thành mục tiêu (hoặc URL được thêm vào mục tiêu nếu đã tồn tại), và chính các URL đó được kiểm tra ở các bước URL như tìm tham số và fuzzing DAST của nuclei.",
+  "start.urlHint": "Nhập URL đầy đủ, mỗi dòng một URL. Mỗi máy chủ trở thành một mục tiêu riêng chỉ quét máy chủ đó (không tìm tên miền phụ) và tự động chạy quét sâu URL: chính các URL của bạn được fuzzing để tìm SSRF, injection và hơn nữa, kèm nuclei và quét chủ động OWASP ZAP. Việc này gửi lưu lượng tấn công: chỉ thêm máy chủ bạn được phép kiểm thử.",
   "start.types.domain": "Tên miền gốc",
   "start.types.ip": "Địa chỉ IP",
   "start.types.url": "URL",
@@ -260,5 +260,9 @@
   "run.cancelDescription": "Các job chưa hoàn tất sẽ bị hủy và workflow sẽ không bắt đầu thêm bước nào.",
   "run.jobsFinished": "{percent}% job đã hoàn tất",
   "run.jobs": "{done}/{total} job",
-  "run.failed": "· {count} thất bại"
+  "run.failed": "· {count} thất bại",
+  "start.scanName": "Tên lần quét",
+  "start.scanNamePlaceholder": "vd. panduan-q4",
+  "start.scanNameHint": "Mỗi máy chủ trở thành một mục tiêu riêng tên host#tên-quét (vd. www.99.co#panduan-q4). Tìm theo tên này trong danh sách mục tiêu hoặc lần chạy để theo dõi kết quả.",
+  "start.scanNameRequired": "Vui lòng nhập tên lần quét."
 }

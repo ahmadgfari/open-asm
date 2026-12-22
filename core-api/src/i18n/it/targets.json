@@ -74,7 +74,7 @@
   "start.description": "Aggiungi un target e scansionalo per individuarne gli asset",
   "start.gitOrgHint": "Scegli organizzazioni GitHub o gruppi GitLab: i loro repository vengono sincronizzati e scansionati.",
   "start.hint": "Inserisci uno o più target da scansionare, separati da virgole o a capo.",
-  "start.urlHint": "Inserisci URL completi, uno per riga. L'host di ogni URL diventa un target (o gli URL vengono aggiunti al target se esiste già) e quegli URL esatti vengono testati dagli step sugli URL, come la scoperta dei parametri e il fuzzing DAST di nuclei.",
+  "start.urlHint": "Inserisci URL completi, uno per riga. Ogni host diventa un target separato che scansiona solo quell'host (nessuna scoperta di sottodomini) ed esegue automaticamente la scansione approfondita degli URL: i tuoi URL esatti vengono sottoposti a fuzzing per SSRF, injection e altro, più nuclei e una scansione attiva OWASP ZAP. Invia traffico di attacco: aggiungi solo host che sei autorizzato a testare.",
   "start.types.domain": "Dominio radice",
   "start.types.ip": "Indirizzo IP",
   "start.types.url": "URL",
@@ -270,5 +270,9 @@
   "run.cancelDescription": "I job non completati vengono annullati e il workflow non avvia altri passaggi.",
   "run.jobsFinished": "{percent}% dei job completati",
   "run.jobs": "{done}/{total} job",
-  "run.failed": "· {count} non riusciti"
+  "run.failed": "· {count} non riusciti",
+  "start.scanName": "Nome della scansione",
+  "start.scanNamePlaceholder": "es. panduan-q4",
+  "start.scanNameHint": "Ogni host diventa un target a sé chiamato host#nome (es. www.99.co#panduan-q4). Cerca questo nome nell'elenco dei target o nelle esecuzioni per seguire i risultati.",
+  "start.scanNameRequired": "Inserisci un nome per la scansione."
 }

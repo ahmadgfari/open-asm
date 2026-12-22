@@ -71,7 +71,7 @@
   "start.description": "대상을 추가하고 스캔하여 자산을 검색하세요",
   "start.gitOrgHint": "GitHub 조직 또는 GitLab 그룹을 선택하세요. 해당 저장소가 동기화되고 스캔됩니다.",
   "start.hint": "스캔할 대상을 하나 이상 입력하세요. 쉼표나 줄바꿈으로 구분합니다.",
-  "start.urlHint": "전체 URL을 한 줄에 하나씩 입력하세요. 각 URL의 호스트가 대상이 되며(이미 대상이면 URL이 추가됨), 해당 URL은 매개변수 탐색과 nuclei DAST 퍼징 같은 URL 단계에서 검사됩니다.",
+  "start.urlHint": "전체 URL을 한 줄에 하나씩 입력하세요. 각 호스트는 해당 호스트만 스캔하는 별도 대상이 되며(하위 도메인 탐색 없음) URL 심층 스캔이 자동으로 실행됩니다. 입력한 URL에 SSRF, 인젝션 등 퍼징을 수행하고 nuclei와 OWASP ZAP 액티브 스캔도 실행합니다. 공격 트래픽을 보내므로 테스트 권한이 있는 호스트만 추가하세요.",
   "start.types.domain": "루트 도메인",
   "start.types.ip": "IP 주소",
   "start.types.url": "URL",
@@ -260,5 +260,9 @@
   "run.cancelDescription": "완료되지 않은 작업은 취소되며 워크플로는 더 이상 단계를 시작하지 않습니다.",
   "run.jobsFinished": "작업 {percent}% 완료",
   "run.jobs": "작업 {done}/{total}",
-  "run.failed": "· {count}개 실패"
+  "run.failed": "· {count}개 실패",
+  "start.scanName": "스캔 이름",
+  "start.scanNamePlaceholder": "예: panduan-q4",
+  "start.scanNameHint": "각 호스트는 host#스캔이름(예: www.99.co#panduan-q4)이라는 별도 대상이 됩니다. 결과를 확인하려면 대상 목록이나 실행에서 이 이름으로 검색하세요.",
+  "start.scanNameRequired": "스캔 이름을 입력하세요."
 }

@@ -25,8 +25,15 @@ export function splitTargetEntries(input: string): string[] {
       const value = token.trim();
       if (!value) continue;
       if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
-        // A trailing comma separates entries ("https://a/x, b.com").
-        entries.push(value.replace(/,+$/, ''));
+        // A comma followed by a new URL or a hostname separates entries
+        // ("https://a/x,b.com,https://c/y"); any other comma belongs to the
+        // URL ("?ids=1,2,3"). A trailing comma is a separator too.
+        entries.push(
+          ...value
+            .split(/,(?=[a-z][a-z0-9+.-]*:\/\/|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:[/:?#]|,|$))/i)
+            .map((part) => part.replace(/,+$/, ''))
+            .filter(Boolean),
+        );
       } else {
         entries.push(...value.split(',').map((v) => v.trim()).filter(Boolean));
       }
@@ -141,4 +148,18 @@ export function parseUrlTargets(input: string): {
     })),
     invalid,
   };
+}
+
+/**
+ * Scan name of an isolated URL target (`<host>#<name>`): lower-case letters,
+ * digits, dot, dash and underscore, at most 64 (the API's SCAN_NAME_REGEX).
+ * Spaces and other characters become dashes.
+ */
+export function toScanName(label: string): string {
+  return label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
 }

@@ -16,10 +16,12 @@ import { useForm } from 'react-hook-form';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { GitOrgPicker } from './components/git-org-picker';
+import { Input } from '@/components/ui/input';
 import {
   parseTargetInput,
   parseUrlTargets,
   splitTargetEntries,
+  toScanName,
 } from './target-input';
 
 const domainRegex = /^(?!:\/\/)([a-zA-Z0-9-_]+\.)+[a-zA-Z]{2,}$/;
@@ -64,6 +66,8 @@ type TargetType = 'DOMAIN' | 'CIDR' | 'IP' | 'URL' | 'GIT_ORG';
 
 type FormValues = {
   value: string;
+  /** URL type: name of the isolated target(s), `<host>#<scanName>`. */
+  scanName?: string;
 };
 
 /**
@@ -187,10 +191,23 @@ export default function StartDiscovery() {
 
   function onSubmit(data: FormValues) {
     if (targetType === 'URL') {
-      // Each host becomes a domain/IP target (or gets the URLs added when it
-      // already is one); its URLs ride along as seed URLs.
-      clearErrors('value');
-      submitTargets(parseUrlTargets(data.value).targets);
+      // Each host becomes an isolated target `<host>#<scan name>` carrying
+      // its URLs; the API starts the URL deep scan on it.
+      const name = toScanName(data.scanName ?? '');
+      if (!name) {
+        setError('scanName', {
+          type: 'manual',
+          message: t('targets.start.scanNameRequired'),
+        });
+        return;
+      }
+      clearErrors(['value', 'scanName']);
+      submitTargets(
+        parseUrlTargets(data.value).targets.map((target) => ({
+          ...target,
+          value: `${target.value}#${name}`,
+        })),
+      );
       return;
     }
     if (targetType === 'DOMAIN' || targetType === 'IP') {
@@ -434,6 +451,24 @@ export default function StartDiscovery() {
                 </span>
               )}
             </div>
+            {targetType === 'URL' && (
+              <div className="space-y-2">
+                <Label htmlFor="scan-name">{t('targets.start.scanName')}</Label>
+                <Input
+                  id="scan-name"
+                  placeholder={t('targets.start.scanNamePlaceholder')}
+                  {...register('scanName')}
+                />
+                <p className="text-muted-foreground text-sm">
+                  {t('targets.start.scanNameHint')}
+                </p>
+                {errors.scanName && (
+                  <span className="text-sm text-red-500">
+                    {errors.scanName.message}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="pt-4 flex justify-between">
               <Button

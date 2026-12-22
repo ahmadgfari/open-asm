@@ -71,7 +71,7 @@
   "start.description": "ターゲットを追加してスキャンし、そのアセットを検出します",
   "start.gitOrgHint": "GitHub の組織または GitLab のグループを選択してください。そのリポジトリが同期され、スキャンされます。",
   "start.hint": "スキャンするターゲットを 1 つ以上、カンマまたは改行で区切って入力してください。",
-  "start.urlHint": "完全な URL を 1 行に 1 つずつ入力してください。各 URL のホストがターゲットになり（既存のターゲットなら URL が追加されます）、その URL はパラメーター検出や nuclei DAST ファジングなどの URL ステップで検査されます。",
+  "start.urlHint": "完全な URL を 1 行に 1 つずつ入力してください。各ホストはそのホストだけをスキャンする独立したターゲットになり（サブドメイン検出なし）、URL ディープスキャンが自動で実行されます。入力した URL に SSRF やインジェクションなどのファジングを行い、nuclei と OWASP ZAP のアクティブスキャンも実行します。攻撃トラフィックを送信するため、テストが許可されたホストのみ追加してください。",
   "start.types.domain": "ルートドメイン",
   "start.types.ip": "IP アドレス",
   "start.types.url": "URL",
@@ -260,5 +260,9 @@
   "run.cancelDescription": "未完了のジョブはキャンセルされ、ワークフローは以降のステップを開始しません。",
   "run.jobsFinished": "ジョブの {percent}% が完了",
   "run.jobs": "{done}/{total} ジョブ",
-  "run.failed": "· {count} 件失敗"
+  "run.failed": "· {count} 件失敗",
+  "start.scanName": "スキャン名",
+  "start.scanNamePlaceholder": "例: panduan-q4",
+  "start.scanNameHint": "各ホストは host#スキャン名（例: www.99.co#panduan-q4）という独立したターゲットになります。結果を追うには、ターゲット一覧や実行をこの名前で検索してください。",
+  "start.scanNameRequired": "スキャン名を入力してください。"
 }

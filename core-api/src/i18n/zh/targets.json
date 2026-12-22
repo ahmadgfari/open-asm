@@ -71,7 +71,7 @@
   "start.description": "添加目标并扫描以发现其资产",
   "start.gitOrgHint": "选择 GitHub 组织或 GitLab 群组；其代码仓库将被同步并扫描。",
   "start.hint": "输入一个或多个要扫描的目标，用逗号或换行分隔。",
-  "start.urlHint": "输入完整 URL，每行一个。每个 URL 的主机会成为目标（若已是目标则将 URL 添加到其中），这些 URL 会在参数发现和 nuclei DAST 模糊测试等 URL 步骤中被测试。",
+  "start.urlHint": "输入完整 URL，每行一个。每个主机会成为只扫描该主机的独立目标（不做子域名发现），并自动运行 URL 深度扫描：对你的 URL 进行 SSRF、注入等模糊测试，并运行 nuclei 和 OWASP ZAP 主动扫描。这会发送攻击流量：只添加你有权测试的主机。",
   "start.types.domain": "根域名",
   "start.types.ip": "IP 地址",
   "start.types.url": "URL",
@@ -260,5 +260,9 @@
   "run.cancelDescription": "未完成的任务将被取消，工作流不会再启动后续步骤。",
   "run.jobsFinished": "{percent}% 的任务已完成",
   "run.jobs": "{done}/{total} 个任务",
-  "run.failed": "· {count} 个失败"
+  "run.failed": "· {count} 个失败",
+  "start.scanName": "扫描名称",
+  "start.scanNamePlaceholder": "例如 panduan-q4",
+  "start.scanNameHint": "每个主机都会成为名为 host#扫描名称（例如 www.99.co#panduan-q4）的独立目标。在目标列表或运行记录中搜索此名称即可跟踪结果。",
+  "start.scanNameRequired": "请输入扫描名称。"
 }

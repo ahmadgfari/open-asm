@@ -283,5 +283,7 @@
   "workspaceOwnerCannotModified": "Владельца рабочего пространства нельзя изменить",
   "seedUrlsTargetType": "URL можно добавить только к цели типа домен или IP, а не {type} {value}",
   "seedUrlOtherHost": "URL {invalid} не относится к {value} (только http/https на этом же хосте)",
-  "runNotFoundInWorkspace": "Запуск не найден в рабочем пространстве"
+  "runNotFoundInWorkspace": "Запуск не найден в рабочем пространстве",
+  "invalidScanName": "Недопустимое имя сканирования \"{name}\": используйте от 1 до 64 строчных букв, цифр, точек, дефисов или подчёркиваний",
+  "urlScanTargetNeedsUrl": "Цели сканирования URL {value} нужен хотя бы один URL"
 }

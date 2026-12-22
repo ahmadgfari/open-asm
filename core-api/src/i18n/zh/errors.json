@@ -283,5 +283,7 @@
   "workspaceOwnerCannotModified": "不能修改工作区所有者",
   "seedUrlsTargetType": "只能向域名或 IP 目标添加 URL，不能添加到 {type} {value}",
   "seedUrlOtherHost": "URL {invalid} 不属于 {value}（仅限同一主机的 http/https）",
-  "runNotFoundInWorkspace": "在工作区中找不到该运行"
+  "runNotFoundInWorkspace": "在工作区中找不到该运行",
+  "invalidScanName": "扫描名称 \"{name}\" 无效：请使用 1-64 个小写字母、数字、点、短横线或下划线",
+  "urlScanTargetNeedsUrl": "URL 扫描目标 {value} 至少需要一个 URL"
 }
